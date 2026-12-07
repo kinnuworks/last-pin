@@ -25,6 +25,13 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-today"
+      },
+      {
+        "label": "Run Last Pin self-test",
+        "description": "Fires hundreds of guesses at a throwaway lock on this sub's storage and logs the result",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/selftest"
       }
     ]
   },

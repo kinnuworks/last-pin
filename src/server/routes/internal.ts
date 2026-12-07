@@ -4,6 +4,7 @@ import type { UiResponse, TriggerResponse } from '@devvit/web/shared';
 import type { Platform } from './game.ts';
 import { dayPostKey } from './game.ts';
 import { dayOf, ensureVault } from '../game/vault.ts';
+import { selfTest } from '../game/selftest.ts';
 
 export function internalRoutes(p: Platform) {
   const r = new Hono();
@@ -54,6 +55,23 @@ export function internalRoutes(p: Platform) {
     } catch (e) {
       console.error('menu post failed', e);
       return c.json<UiResponse>({ showToast: 'Could not post the vault' }, 400);
+    }
+  });
+
+  // Break test on Reddit's real Redis (mod menu). Logs LASTPIN SELFTEST lines (devvit logs).
+  r.post('/menu/selftest', async (c) => {
+    try {
+      const { summary } = await selfTest(p.redis, 10);
+      await p.redis.set('selftest:last', JSON.stringify(summary));
+      return c.json<UiResponse>({
+        showToast: `Self-test: ${summary.rounds} rounds, ${summary.guesses} guesses, ${summary.violations} violations`,
+      });
+    } catch (e) {
+      console.error('LASTPIN SELFTEST failed', e);
+      return c.json<UiResponse>(
+        { showToast: 'Self-test failed, see the logs' },
+        400
+      );
     }
   });
 
