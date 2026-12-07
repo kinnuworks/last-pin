@@ -1,4 +1,4 @@
-// Secondary checks (evidence/EVAL_PLAN.md, "Changes after the first run", 07 Dec 09:10 IST).
+// Secondary checks (evidence/EVAL_PLAN.md, "Changes after the first run", 07 Dec 08:13 IST).
 // A simulation of the game's shipped engine: an estimate, not player behaviour.
 //   (1) solo on lock 1: one player alone, always picking a code that fits every clue so far.
 //   (2) locks opened per day by sub size, with two crowds as bounds.
