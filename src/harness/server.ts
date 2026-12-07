@@ -24,6 +24,7 @@ import {
   submitGuess,
 } from '../server/game/vault.ts';
 import { pinnedText } from '../server/game/pinned.ts';
+import { recordPlay } from '../server/game/streak.ts';
 import { channelFor } from '../shared/api.ts';
 import {
   CHAIN,
@@ -50,6 +51,7 @@ const als = new AsyncLocalStorage<Req>();
 let redis = new MemoryRedis();
 const pinned = new Map<string, string>();
 const replies: { day: string; user: string | null; text: string }[] = [];
+const flairs = new Map<string, string | null>();
 const listeners = new Map<string, Set<(data: string) => void>>();
 let seq = 0;
 
@@ -76,6 +78,9 @@ const platform: Platform = {
   replyAsUser: async (day, text) => {
     replies.push({ day, user: als.getStore()?.user ?? null, text });
     return `http://localhost:${PORT}/harness/replies#${replies.length}`;
+  },
+  setFlair: async (user, text) => {
+    flairs.set(user, text);
   },
   broadcast: async (day, msg) => {
     for (const fn of listeners.get(channelFor(day)) ?? [])
@@ -155,6 +160,7 @@ export const SCENARIOS = [
 async function seed(state: string) {
   redis = new MemoryRedis();
   pinned.clear();
+  flairs.clear();
   replies.length = 0;
   const now = Date.now();
   const day = dayOf(now);
@@ -187,6 +193,7 @@ async function seed(state: string) {
         reqId: rid(),
         now,
       });
+    await recordPlay(redis, ME, day);
   }
   if (state === 'allopen')
     for (let k = 0; k < CHAIN.length; k++) await openCurrent(day, rnd, now);
@@ -231,6 +238,7 @@ app.get('/harness/pinned', (c) =>
   c.text([...pinned.entries()].map(([d, t]) => `# ${d}\n${t}`).join('\n\n'))
 );
 app.get('/harness/replies', (c) => c.json(replies));
+app.get('/harness/flairs', (c) => c.json(Object.fromEntries(flairs)));
 app.get('/harness/secret', async (c) => {
   // Test-only peek used by the demo-path check to play the last pin; never part of the game API.
   const v = await loadVault(redis, dayOf(Date.now()));

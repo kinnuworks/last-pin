@@ -37,6 +37,10 @@ export type YouView = {
   feedback: Feedback[];
   // Your own feedback, lock by lock (for the share grid).
   byLock: Feedback[][];
+  // Days in a row (one missed day a week forgiven); filled by the route for a signed-in player.
+  streak?: { count: number; best: number };
+  // Whether the player chose to show the streak as their flair in this sub.
+  flair?: boolean;
 };
 
 export type VaultView = {

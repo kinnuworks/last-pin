@@ -18,6 +18,7 @@ import {
   type StoredVault,
 } from '../game/vault.ts';
 import { shareText } from '../game/pinned.ts';
+import { current, loadStreak, recordPlay } from '../game/streak.ts';
 
 export type Platform = {
   redis: RedisLike;
@@ -32,7 +33,25 @@ export type Platform = {
   replyAsUser(day: string, text: string): Promise<string | undefined>;
   // Tells every open view of a day that the wall changed.
   broadcast(day: string, msg: unknown): Promise<void>;
+  // Sets the player's flair in this sub (only ever after they opt in).
+  setFlair(user: string, text: string | null): Promise<void>;
 };
+
+const flairKey = (user: string) => `flair:optin:${user}`;
+export const flairText = (count: number) =>
+  `Last Pin streak: ${count} ${count === 1 ? 'day' : 'days'}`;
+
+async function withStreak(p: Platform, view: VaultView): Promise<VaultView> {
+  const user = view.you.name;
+  if (!user) return view;
+  const [s, opt] = await Promise.all([
+    loadStreak(p.redis, user),
+    p.redis.get(flairKey(user)),
+  ]);
+  view.you.streak = { count: current(s, dayOf(p.now())), best: s.best };
+  view.you.flair = opt === '1';
+  return view;
+}
 
 export const postKey = (postId: string) => `post:${postId}`;
 export const dayPostKey = (day: string) => `day:${day}:post`;
@@ -69,7 +88,10 @@ export function gameRoutes(p: Platform) {
         { status: 'none', reason: 'no vault for that day' },
         404
       );
-    return c.json<StateResponse>({ status: 'ok', view });
+    return c.json<StateResponse>({
+      status: 'ok',
+      view: await withStreak(p, view),
+    });
   });
 
   api.get('/yesterday', async (c) => {
@@ -117,6 +139,15 @@ export function gameRoutes(p: Platform) {
         },
       }
     );
+    if (res.status === 'accepted' && user) {
+      const st = await recordPlay(p.redis, user, day);
+      if ((await p.redis.get(flairKey(user))) === '1' && st.last === day) {
+        await p
+          .setFlair(user, flairText(st.count))
+          .catch((e) => console.error('flair update failed', e));
+      }
+    }
+    if ('view' in res) await withStreak(p, res.view);
     if (res.status === 'accepted') {
       const l = res.view.locks[res.view.current - (res.opened ? 1 : 0)]!;
       await p
@@ -173,6 +204,28 @@ export function gameRoutes(p: Platform) {
         502
       );
     }
+  });
+
+  // Opt in or out of showing the streak as flair. Opting in replaces the player's flair here.
+  api.post('/flair', async (c) => {
+    const user = await p.user();
+    if (!user) return c.json({ status: 'signin' }, 401);
+    const { on } = await c.req
+      .json<{ on?: boolean }>()
+      .catch(() => ({ on: undefined }));
+    if (typeof on !== 'boolean') return c.json({ status: 'invalid' }, 400);
+    if (on) {
+      const s = await loadStreak(p.redis, user);
+      const n = current(s, dayOf(p.now()));
+      if (n < 1)
+        return c.json({ status: 'invalid', reason: 'play today first' }, 400);
+      await p.setFlair(user, flairText(n));
+      await p.redis.set(flairKey(user), '1');
+    } else {
+      await p.setFlair(user, null);
+      await p.redis.del(flairKey(user));
+    }
+    return c.json({ status: 'ok', on });
   });
 
   return api;

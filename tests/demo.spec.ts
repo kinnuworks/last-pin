@@ -107,6 +107,11 @@ test('end card: out of guesses, share grid posts as your own reply', async ({
   expect(replies[0].user).toBe('test_you');
   expect(replies[0].text).toMatch(/10\/10 guesses/);
   expect(replies[0].text).not.toMatch(/[●▲■◆★✚]/);
+  await expect(page.getByTestId('streak')).toContainText('Streak: 1 day');
+  await page.getByTestId('flair').click();
+  await expect(page.getByTestId('flair')).toHaveText('Remove my streak flair');
+  const flairs = await (await page.request.get('/harness/flairs')).json();
+  expect(flairs.test_you).toBe('Last Pin streak: 1 day');
   await page.screenshot({ path: `${SHOTS}/out.png` });
 });
 

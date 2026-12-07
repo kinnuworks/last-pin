@@ -86,6 +86,12 @@ export const devvitPlatform: Platform = {
   postVault,
   refreshPinned,
   replyAsUser,
+  setFlair: async (user, text) => {
+    const subredditName = context.subredditName;
+    if (!subredditName) throw new Error('no subreddit in context');
+    if (text === null) await reddit.removeUserFlair(subredditName, user);
+    else await reddit.setUserFlair({ subredditName, username: user, text });
+  },
   broadcast: async (day, msg) => {
     await realtime.send(channelFor(day), msg as never);
   },

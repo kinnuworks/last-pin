@@ -249,6 +249,8 @@ function EndCard({
 }) {
   const [shared, setShared] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
+  const [flair, setFlair] = useState(v.you.flair ?? false);
+  const [flairBusy, setFlairBusy] = useState(false);
   const opened = v.locks.filter((l) => l.status === 'open');
   const grid = v.you.byLock
     .map((fbs: Feedback[], i) =>
@@ -280,6 +282,13 @@ function EndCard({
           The sub: {opened.length} of {v.locks.length} locks opened by{' '}
           {v.players} {v.players === 1 ? 'player' : 'players'}.
         </li>
+        {v.you.streak && v.you.streak.count > 0 && (
+          <li data-testid="streak">
+            Streak: {v.you.streak.count}{' '}
+            {v.you.streak.count === 1 ? 'day' : 'days'} (best{' '}
+            {v.you.streak.best}). One missed day a week is forgiven.
+          </li>
+        )}
         {!v.final && <li>Next vault in {untilTomorrow(v.endsAt)}.</li>}
       </ul>
       {grid && (
@@ -314,6 +323,35 @@ function EndCard({
               : posting
                 ? 'Posting…'
                 : 'Post my grid as a reply'}
+          </button>
+        )}
+        {v.you.streak && v.you.streak.count > 0 && !v.final && (
+          <button
+            disabled={flairBusy}
+            className="h-10 px-4 rounded-full border border-current disabled:opacity-50"
+            data-testid="flair"
+            title={flair ? '' : 'Replaces your current flair in this sub'}
+            onClick={async () => {
+              setFlairBusy(true);
+              const res = await fetch('/api/flair', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ on: !flair }),
+              });
+              setFlairBusy(false);
+              if (res.ok) {
+                setFlair(!flair);
+                toast(
+                  flair
+                    ? 'Streak flair removed'
+                    : 'Your streak now shows as your flair here'
+                );
+              } else toast('Could not change your flair');
+            }}
+          >
+            {flair
+              ? 'Remove my streak flair'
+              : 'Show my streak as flair (replaces yours here)'}
           </button>
         )}
         {onYesterday && (
