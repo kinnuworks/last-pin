@@ -70,6 +70,8 @@ export type GuessResponse =
       before: number;
       left: number;
       view: VaultView;
+      // True when this answer was already given for the same request id (a retry).
+      replayed?: true;
     }
   | { status: 'stale'; view: VaultView }
   | { status: 'out'; view: VaultView }

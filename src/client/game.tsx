@@ -351,7 +351,7 @@ function EndCard({
             disabled={flairBusy}
             className="h-10 px-4 rounded-full border border-current disabled:opacity-50"
             data-testid="flair"
-            title={flair ? '' : 'Replaces your current flair in this sub'}
+            title={flair ? '' : 'Only if you have no flair here yet'}
             onClick={async () => {
               setFlairBusy(true);
               const res = await fetch('/api/flair', {
@@ -360,6 +360,9 @@ function EndCard({
                 body: JSON.stringify({ on: !flair }),
               });
               setFlairBusy(false);
+              const body = (await res.json().catch(() => ({}))) as {
+                reason?: string;
+              };
               if (res.ok) {
                 setFlair(!flair);
                 toast(
@@ -367,12 +370,12 @@ function EndCard({
                     ? 'Streak flair removed'
                     : 'Your streak now shows as your flair here'
                 );
-              } else toast('Could not change your flair');
+              } else toast(body.reason ?? 'Could not change your flair');
             }}
           >
             {flair
               ? 'Remove my streak flair'
-              : 'Show my streak as flair (replaces yours here)'}
+              : 'Show my streak as my flair here'}
           </button>
         )}
         {onYesterday && (

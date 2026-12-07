@@ -93,6 +93,25 @@ export const devvitPlatform: Platform = {
       ? (t as Theme)
       : 'shapes';
   },
+  currentFlair: async (user) => {
+    const subredditName = context.subredditName;
+    if (!subredditName) return '';
+    const sub = await reddit.getSubredditByName(subredditName);
+    const res = await sub.getUserFlair({ usernames: [user] });
+    return (
+      res.users.find((u) => u.user?.toLowerCase() === user.toLowerCase())
+        ?.flairText ?? ''
+    );
+  },
+  isModerator: async () => {
+    const subredditName = context.subredditName;
+    const username = await reddit.getCurrentUsername();
+    if (!subredditName || !username) return false;
+    const mods = await reddit.getModerators({ subredditName, username }).all();
+    return mods.some(
+      (m) => m.username.toLowerCase() === username.toLowerCase()
+    );
+  },
   setFlair: async (user, text) => {
     const subredditName = context.subredditName;
     if (!subredditName) throw new Error('no subreddit in context');

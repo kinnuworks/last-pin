@@ -10,6 +10,10 @@ const prettyDay = (day: string) =>
     timeZone: 'UTC',
   });
 
+// Reddit markdown: usernames like __init__ would turn bold; escape the markup characters.
+export const md = (name: string | undefined) =>
+  (name ?? '').replace(/[_*~^`\\[\]>#|]/g, (ch) => `\\${ch}`);
+
 export function vaultTitle(day: string): string {
   return `Last Pin, ${prettyDay(day)}: crack today's lock together`;
 }
@@ -25,10 +29,10 @@ export function pinnedText(view: VaultView): string {
       const crew = (l.crew ?? [])
         .filter((m) => m.user !== l.opener && m.bits > 0)
         .slice(0, 5)
-        .map((m) => `${m.user} ${m.bits.toFixed(1)}`)
+        .map((m) => `${md(m.user)} ${m.bits.toFixed(1)}`)
         .join(', ');
       lines.push(
-        `- ${label}: **opened by ${l.opener}** after ${l.wallCount} guesses.${crew ? ` Crew who narrowed it (bits): ${crew}.` : ' Opened solo.'}`
+        `- ${label}: **opened by ${md(l.opener)}** after ${l.wallCount} guesses.${crew ? ` Crew who narrowed it (bits): ${crew}.` : ' Opened solo.'}`
       );
     } else if (l.status === 'current') {
       lines.push(

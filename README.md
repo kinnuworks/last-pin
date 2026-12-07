@@ -30,7 +30,7 @@ Then open http://localhost:5178/game.html?state=nearly. One code is left; the wa
 - After each guess the wall shows how many codes still fit every clue so far. When it reaches 1, the next player to enter it opens the lock.
 - Crew credit is the information each guess removed, in bits. All the credits on a lock add up to the total narrowing the crew did.
 - The vault closes at midnight UTC. Yesterday's vault shows every code, who opened each lock, and can play its wall back guess by guess.
-- Streaks count days in a row, and one missed day a week is forgiven. Players can choose to show their streak as their flair in the subreddit (this replaces their current flair there).
+- Streaks count days in a row, and one missed day a week is forgiven. Players can choose to show their streak as their flair in the subreddit; Last Pin only does this for players who have no flair there, so it never replaces a moderator's or the player's own flair.
 
 ## How it uses Devvit
 

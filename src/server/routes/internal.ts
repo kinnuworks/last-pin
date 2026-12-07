@@ -42,6 +42,8 @@ export function internalRoutes(p: Platform) {
   });
 
   r.post('/menu/post-today', async (c) => {
+    if (!(await p.isModerator()))
+      return c.json<UiResponse>({ showToast: 'Moderators only' }, 403);
     try {
       const id = await postToday();
       return c.json<UiResponse>(
@@ -60,6 +62,8 @@ export function internalRoutes(p: Platform) {
 
   // Break test on Reddit's real Redis (mod menu). Logs LASTPIN SELFTEST lines (devvit logs).
   r.post('/menu/selftest', async (c) => {
+    if (!(await p.isModerator()))
+      return c.json<UiResponse>({ showToast: 'Moderators only' }, 403);
     try {
       const { summary } = await selfTest(p.redis, 10);
       await p.redis.set('selftest:last', JSON.stringify(summary));

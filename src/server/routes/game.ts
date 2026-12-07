@@ -11,6 +11,7 @@ import type {
 } from '../../shared/api.ts';
 import type { RedisLike } from '../store/types.ts';
 import {
+  keys,
   dayOf,
   ensureVault,
   previousDay,
@@ -36,14 +37,29 @@ export type Platform = {
   broadcast(day: string, msg: unknown): Promise<void>;
   // Sets the player's flair in this sub (only ever after they opt in).
   setFlair(user: string, text: string | null): Promise<void>;
+  // The player's current flair text in this sub ('' when none).
+  currentFlair(user: string): Promise<string>;
+  // Whether the current user moderates this sub (checked again on every mod action).
+  isModerator(): Promise<boolean>;
   // The subreddit's pin symbols (a moderator setting).
   theme(): Promise<Theme>;
 };
 
 export const RECORD_KEY = 'record:depth';
 const flairKey = (user: string) => `flair:optin:${user}`;
+export const FLAIR_PREFIX = 'Last Pin streak:';
 export const flairText = (count: number) =>
   `Last Pin streak: ${count} ${count === 1 ? 'day' : 'days'}`;
+
+// Streak flair updates only touch flair that Last Pin itself set.
+async function updateOwnFlair(p: Platform, user: string, text: string) {
+  const now = await p.currentFlair(user);
+  if (now && !now.startsWith(FLAIR_PREFIX)) {
+    await p.redis.del(flairKey(user));
+    return;
+  }
+  await p.setFlair(user, text);
+}
 
 async function withStreak(p: Platform, view: VaultView): Promise<VaultView> {
   view.theme = await p.theme().catch(() => 'shapes' as const);
@@ -77,19 +93,24 @@ export async function dayForPost(p: Platform): Promise<string> {
 // in case the midnight scheduler did not run.
 export async function rollover(p: Platform): Promise<void> {
   const today = dayOf(p.now());
+  if (await p.redis.get(dayPostKey(today))) return;
   await ensureVault(p.redis, today, p.now());
-  if (!(await p.redis.get(dayPostKey(today)))) {
-    await p.postVault(today).catch((e) => console.error('lazy post failed', e));
-  }
+  await p.postVault(today).catch((e) => console.error('lazy post failed', e));
 }
 
 export function gameRoutes(p: Platform) {
   const api = new Hono();
 
   api.get('/state', async (c) => {
-    const day = c.req.query('day') ?? (await dayForPost(p));
     const today = dayOf(p.now());
-    if (day === today) await ensureVault(p.redis, day, p.now());
+    const asked = c.req.query('day');
+    // Only real past or present days; anything else falls back to this post's day.
+    const day =
+      asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked <= today
+        ? asked
+        : await dayForPost(p);
+    if (day === today && !(await p.redis.get(keys(day).vault)))
+      await ensureVault(p.redis, day, p.now());
     rollover(p).catch((e) => console.error('rollover failed', e));
     const view = await readView(p.redis, day, await p.user(), p.now());
     if (!view)
@@ -157,16 +178,18 @@ export function gameRoutes(p: Platform) {
         },
       }
     );
-    if (res.status === 'accepted' && user) {
+    // A replayed request id gets its old answer and nothing else: no flair call, no broadcast.
+    const fresh = res.status === 'accepted' && !res.replayed;
+    if (fresh && user) {
       const st = await recordPlay(p.redis, user, day);
       if ((await p.redis.get(flairKey(user))) === '1' && st.last === day) {
-        await p
-          .setFlair(user, flairText(st.count))
-          .catch((e) => console.error('flair update failed', e));
+        await updateOwnFlair(p, user, flairText(st.count)).catch((e) =>
+          console.error('flair update failed', e)
+        );
       }
     }
     if ('view' in res) await withStreak(p, res.view);
-    if (res.status === 'accepted') {
+    if (fresh && res.status === 'accepted') {
       const l = res.view.locks[res.view.current - (res.opened ? 1 : 0)]!;
       await p
         .broadcast(day, {
@@ -237,11 +260,25 @@ export function gameRoutes(p: Platform) {
       const n = current(s, dayOf(p.now()));
       if (n < 1)
         return c.json({ status: 'invalid', reason: 'play today first' }, 400);
+      // Never replace flair someone else set (a moderator's, or the player's own).
+      const now = await p.currentFlair(user);
+      if (now && !now.startsWith(FLAIR_PREFIX))
+        return c.json(
+          {
+            status: 'invalid',
+            reason: 'You already have flair here, so Last Pin leaves it alone.',
+          },
+          409
+        );
       await p.setFlair(user, flairText(n));
       await p.redis.set(flairKey(user), '1');
     } else {
-      await p.setFlair(user, null);
+      if ((await p.redis.get(flairKey(user))) !== '1')
+        return c.json({ status: 'ok', on });
       await p.redis.del(flairKey(user));
+      // Remove only the flair Last Pin set; if it was changed since, leave it.
+      if ((await p.currentFlair(user)).startsWith(FLAIR_PREFIX))
+        await p.setFlair(user, null);
     }
     return c.json({ status: 'ok', on });
   });

@@ -56,6 +56,10 @@ let redis = new MemoryRedis();
 const pinned = new Map<string, string>();
 const replies: { day: string; user: string | null; text: string }[] = [];
 const flairs = new Map<string, string | null>();
+// Flair a moderator gave someone before Last Pin existed (tests that we never replace it).
+const presetFlair = new Map<string, string>([
+  ['test_flaired', 'Trusted helper'],
+]);
 const listeners = new Map<string, Set<(data: string) => void>>();
 let seq = 0;
 
@@ -89,6 +93,8 @@ const platform: Platform = {
       ? (t as Theme)
       : 'shapes';
   },
+  currentFlair: async (user) => flairs.get(user) ?? presetFlair.get(user) ?? '',
+  isModerator: async () => true,
   setFlair: async (user, text) => {
     flairs.set(user, text);
   },
@@ -299,6 +305,6 @@ app.get('/', (c) => c.redirect('/game.html'));
 app.use('/*', serveStatic({ root: './dist/client' }));
 
 await seed('fresh');
-serve({ fetch: app.fetch, port: PORT }, () =>
+serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, () =>
   console.log(`harness on http://localhost:${PORT}/game.html`)
 );

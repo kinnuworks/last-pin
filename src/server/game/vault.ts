@@ -25,6 +25,7 @@ import type {
 import type { RedisLike } from '../store/types.ts';
 
 export const WALL_LIMIT = 40;
+export const CREW_LIMIT = 10;
 const DAY_MS = 86_400_000;
 const KEEP_SECONDS = 60 * 86_400;
 const MAX_ATTEMPTS = 60;
@@ -187,7 +188,13 @@ export function buildView(
     }
     // The code leaves the server only once the lock is open or the day is over.
     if (opened || final) view.code = l.code;
-    if (wall.length) view.crew = crewOf(l.spec, wall);
+    if (wall.length) {
+      // The top of the crew, plus the viewer's own line wherever they rank.
+      const crew = crewOf(l.spec, wall);
+      view.crew = crew.slice(0, CREW_LIMIT);
+      const mine = user ? crew.find((m) => m.user === user) : undefined;
+      if (mine && !view.crew.includes(mine)) view.crew.push(mine);
+    }
     return view;
   });
   let bits = 0;
@@ -273,16 +280,23 @@ export async function submitGuess(
       redis.get(k.vault),
       redis.hGetAll(k.used),
     ]);
-    if (prior) {
-      await tx.unwatch();
-      return JSON.parse(prior) as GuessResponse;
-    }
     if (!raw) {
       await tx.unwatch();
       return { status: 'invalid', reason: 'no vault for that day' };
     }
     const v = JSON.parse(raw) as StoredVault;
     const view = () => buildView(v, user, used, now);
+    if (prior) {
+      // A retry of a guess that already landed: same answer, today's wall, no new side effects.
+      await tx.unwatch();
+      const slim = JSON.parse(prior) as {
+        fb: Feedback;
+        opened: boolean;
+        before: number;
+        left: number;
+      };
+      return { status: 'accepted', ...slim, view: view(), replayed: true };
+    }
     if (now >= dayEnd(day)) {
       await tx.unwatch();
       return { status: 'closed', view: view() };
@@ -331,7 +345,9 @@ export async function submitGuess(
       await tx.multi();
       await tx.set(k.vault, JSON.stringify(v));
       await tx.hIncrBy(k.used, user, 1);
-      await tx.hSet(k.req, { [reqKey]: JSON.stringify(result) });
+      await tx.hSet(k.req, {
+        [reqKey]: JSON.stringify({ fb, opened, before, left }),
+      });
       await tx.expire(k.req, KEEP_SECONDS);
       const out = await tx.exec();
       if (Array.isArray(out) && out.length >= 3) {
