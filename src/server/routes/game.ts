@@ -40,12 +40,17 @@ export type Platform = {
   theme(): Promise<Theme>;
 };
 
+export const RECORD_KEY = 'record:depth';
 const flairKey = (user: string) => `flair:optin:${user}`;
 export const flairText = (count: number) =>
   `Last Pin streak: ${count} ${count === 1 ? 'day' : 'days'}`;
 
 async function withStreak(p: Platform, view: VaultView): Promise<VaultView> {
   view.theme = await p.theme().catch(() => 'shapes' as const);
+  const rec = await p.redis.get(RECORD_KEY);
+  view.record = rec
+    ? (JSON.parse(rec) as { locks: number; day: string })
+    : null;
   const user = view.you.name;
   if (!user) return view;
   const [s, opt] = await Promise.all([
@@ -139,7 +144,15 @@ export function gameRoutes(p: Platform) {
       },
       undefined,
       {
-        onOpened: async (_v: StoredVault) => {
+        onOpened: async (v: StoredVault) => {
+          // The sub's depth record: most locks opened in one day.
+          const rec = await p.redis.get(RECORD_KEY);
+          const best = rec ? (JSON.parse(rec) as { locks: number }).locks : 0;
+          if (v.cur > best)
+            await p.redis.set(
+              RECORD_KEY,
+              JSON.stringify({ locks: v.cur, day })
+            );
           await p.refreshPinned(day);
         },
       }

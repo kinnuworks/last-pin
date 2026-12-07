@@ -304,6 +304,12 @@ function EndCard({
             {v.you.streak.best}). One missed day a week is forgiven.
           </li>
         )}
+        {v.record && (
+          <li data-testid="record">
+            This sub's record: {v.record.locks} of {v.locks.length} locks opened
+            in one day ({prettyDay(v.record.day)}).
+          </li>
+        )}
         {!v.final && <li>Next vault in {untilTomorrow(v.endsAt)}.</li>}
       </ul>
       {grid && (

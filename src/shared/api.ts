@@ -58,6 +58,8 @@ export type VaultView = {
   // Players with at least one guess today.
   players: number;
   theme?: Theme;
+  // The most locks this subreddit has opened in one day, and when.
+  record?: { locks: number; day: string } | null;
 };
 
 export type GuessResponse =

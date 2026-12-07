@@ -72,6 +72,9 @@ test.describe('recorded', () => {
     await page.waitForTimeout(1000);
     await expect(page.getByTestId('counter')).toHaveText('625');
     await page.screenshot({ path: `${SHOTS}/just-opened.png` });
+    await expect(page.getByTestId('lock-1')).toBeVisible();
+    const state = await (await page.request.get('/api/state')).json();
+    expect(state.view.record.locks).toBe(1);
     const pinned = await (await page.request.get('/harness/pinned')).text();
     expect(pinned).toContain('opened by test_you');
   });
