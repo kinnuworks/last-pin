@@ -59,7 +59,7 @@ function Meter({ lock }: { lock: LockView }) {
           {lock.status === 'open'
             ? 'codes left: this lock is open'
             : lock.codesLeft === 1
-              ? 'code left. One guess opens it.'
+              ? 'code left. Whoever enters it sets the last pin and opens the lock.'
               : 'codes still possible'}
           <br />
           <span className="opacity-70">
@@ -89,6 +89,20 @@ function Wall({ lock, me }: { lock: LockView; me: string | null }) {
       className="flex flex-col gap-1 overflow-y-auto min-h-0 flex-1 pr-1"
       data-testid="wall"
     >
+      <li
+        className="text-xs opacity-70 flex items-center gap-3"
+        data-testid="key"
+      >
+        <span className="inline-flex items-center gap-1">
+          <span className="inline-block w-[10px] h-[10px] rounded-full bg-current" />{' '}
+          right symbol, right place
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="inline-block w-[10px] h-[10px] rounded-full border-2 border-current" />{' '}
+          right symbol, wrong place
+        </span>
+        <span className="ml-auto">codes left</span>
+      </li>
       {lock.wallCount > lock.wall.length && (
         <li className="text-xs opacity-60">
           {lock.wallCount - lock.wall.length} earlier guesses

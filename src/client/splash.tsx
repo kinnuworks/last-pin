@@ -51,6 +51,7 @@ export const Splash = () => {
         className="flex items-center gap-2 text-xs"
         aria-label="today's locks"
       >
+        <span className="opacity-70">Today's vault:</span>
         {v.locks.map((l) => (
           <span
             key={l.index}
@@ -113,7 +114,8 @@ export const Splash = () => {
           <li key={i} className="flex items-center gap-2">
             <Code code={e.guess} size={16} />
             <Pegs fb={e.fb} pins={lock.spec.pins} />
-            <span className="truncate opacity-70">{e.user}</span>
+            <span className="truncate opacity-70 flex-1">{e.user}</span>
+            <span className="tabular-nums text-xs opacity-70">→ {e.left}</span>
           </li>
         ))}
       </ol>
