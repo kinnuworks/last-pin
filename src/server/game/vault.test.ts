@@ -149,7 +149,11 @@ test('a double tap with the same request id counts once', async () => {
       now: NOW,
     }),
   ]);
-  assert.deepEqual(a, b);
+  // One lands; the other is the same answer marked as a replay (so the route skips side effects).
+  assert.equal(a.status, 'accepted');
+  assert.equal(b.status, 'accepted');
+  assert.equal([a, b].filter((r) => 'replayed' in r && r.replayed).length, 1);
+  assert.deepEqual('fb' in a && a.fb, 'fb' in b && b.fb);
   const used = await redis.hGetAll(keys(DAY).used);
   assert.equal(used.a, '1');
 });

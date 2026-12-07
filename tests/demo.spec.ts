@@ -76,7 +76,7 @@ test.describe('recorded', () => {
     const state = await (await page.request.get('/api/state')).json();
     expect(state.view.record.locks).toBe(1);
     const pinned = await (await page.request.get('/harness/pinned')).text();
-    expect(pinned).toContain('opened by test_you');
+    expect(pinned).toContain('opened by test\\_you'); // markdown-escaped, renders as test_you
   });
 });
 
