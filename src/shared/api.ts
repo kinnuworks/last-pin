@@ -1,18 +1,90 @@
-export type InitResponse = {
-  type: 'init';
-  postId: string;
-  count: number;
-  username: string;
+// What the server sends the client. Codes appear only for locks that are open
+// (or once the day is over); everything else is guesses and their feedback.
+import type { Code, Feedback, LockSpec } from './engine.ts';
+
+export type WallEntry = {
+  user: string;
+  guess: Code;
+  fb: Feedback;
+  // Codes still possible after this guess, counted from every guess before it.
+  left: number;
+  at: number;
 };
 
-export type IncrementResponse = {
-  type: 'increment';
-  postId: string;
-  count: number;
+export type CrewMember = { user: string; bits: number; guesses: number };
+
+export type LockView = {
+  index: number;
+  spec: LockSpec;
+  status: 'open' | 'current' | 'sealed' | 'unopened';
+  size: number;
+  codesLeft: number;
+  wallCount: number;
+  // The newest guesses last; at most WALL_LIMIT of them.
+  wall: WallEntry[];
+  opener?: string;
+  openedAt?: number;
+  code?: Code;
+  crew?: CrewMember[];
 };
 
-export type DecrementResponse = {
-  type: 'decrement';
-  postId: string;
+export type YouView = {
+  name: string | null;
+  used: number;
+  allowance: number;
+  bits: number;
+  opened: number[];
+  feedback: Feedback[];
+  // Your own feedback, lock by lock (for the share grid).
+  byLock: Feedback[][];
+};
+
+export type VaultView = {
+  day: string;
+  // Index of the lock being worked on; equals locks.length once all are open.
+  current: number;
+  final: boolean;
+  endsAt: number;
+  locks: LockView[];
+  you: YouView;
+  // Players with at least one guess today.
+  players: number;
+};
+
+export type GuessResponse =
+  | {
+      status: 'accepted';
+      fb: Feedback;
+      opened: boolean;
+      before: number;
+      left: number;
+      view: VaultView;
+    }
+  | { status: 'stale'; view: VaultView }
+  | { status: 'out'; view: VaultView }
+  | { status: 'closed'; view: VaultView }
+  | { status: 'signin' }
+  | { status: 'invalid'; reason: string };
+
+export type StateResponse =
+  { status: 'ok'; view: VaultView } | { status: 'none'; reason: string };
+
+export type GuessRequest = {
+  day: string;
+  lock: number;
+  guess: Code;
+  reqId: string;
+};
+
+// Realtime channel for a day's vault (letters, digits and underscores only).
+export const channelFor = (day: string) => `lastpin_${day.replace(/-/g, '')}`;
+
+export type WallMessage = {
+  type: 'wall';
+  day: string;
+  lock: number;
   count: number;
+  left: number;
+  opened: boolean;
+  by: string | null;
 };

@@ -120,7 +120,9 @@ export function seededRandom(seed: number): () => number {
 }
 
 export function randomCode(spec: LockSpec, rnd: () => number): Code {
-  return Array.from({ length: spec.pins }, () => Math.floor(rnd() * spec.symbols));
+  return Array.from({ length: spec.pins }, () =>
+    Math.floor(rnd() * spec.symbols)
+  );
 }
 
 // Spoiler-free result grid for sharing: one row per guess, exact then near, no symbols.

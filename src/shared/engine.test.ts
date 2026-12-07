@@ -43,7 +43,8 @@ function slowFeedback(secret: Code, guess: Code) {
 
 test('feedback matches the slow reference on every pair of a 3x4 lock', () => {
   const codes = allCodes({ pins: 3, symbols: 4 });
-  for (const a of codes) for (const b of codes) assert.deepEqual(feedback(a, b), slowFeedback(a, b));
+  for (const a of codes)
+    for (const b of codes) assert.deepEqual(feedback(a, b), slowFeedback(a, b));
 });
 
 test('feedback matches the slow reference on random 5x6 pairs', () => {
@@ -85,7 +86,9 @@ test('the secret is always among the remaining codes, and only it after opening'
       assert.ok(left.includes(secret.join(',')));
     }
     const secret = randomCode(spec, rnd);
-    const open = remaining(spec, [{ guess: secret, fb: { exact: spec.pins, near: 0 } }]);
+    const open = remaining(spec, [
+      { guess: secret, fb: { exact: spec.pins, near: 0 } },
+    ]);
     assert.deepEqual(open, [secret]);
   }
 });
@@ -101,22 +104,39 @@ test('shrink counts never grow, and crew credit sums to the total information', 
   }
   const counts = shrinkCounts(spec, clues);
   assert.equal(counts[0], 1296);
-  for (let i = 1; i < counts.length; i++) assert.ok(counts[i]! <= counts[i - 1]!);
+  for (let i = 1; i < counts.length; i++)
+    assert.ok(counts[i]! <= counts[i - 1]!);
   const bits = infoBits(counts);
   const total = bits.reduce((a, b) => a + b, 0);
-  assert.ok(Math.abs(total - Math.log2(1296 / counts[counts.length - 1]!)) < 1e-9);
+  assert.ok(
+    Math.abs(total - Math.log2(1296 / counts[counts.length - 1]!)) < 1e-9
+  );
   assert.ok(bits.every((b) => b >= 0));
 });
 
 test('isValidCode rejects bad input', () => {
   const spec = { pins: 4, symbols: 6 };
   assert.ok(isValidCode([0, 1, 2, 5], spec));
-  for (const bad of [[0, 1, 2], [0, 1, 2, 6], [0, 1, 2, -1], [0, 1, 2, 1.5], '0123', null, [0, 1, 2, '3']])
+  for (const bad of [
+    [0, 1, 2],
+    [0, 1, 2, 6],
+    [0, 1, 2, -1],
+    [0, 1, 2, 1.5],
+    '0123',
+    null,
+    [0, 1, 2, '3'],
+  ])
     assert.equal(isValidCode(bad, spec), false);
 });
 
 test('share grid shows only colours of feedback, never symbols', () => {
-  const g = shareGrid([{ exact: 1, near: 2 }, { exact: 4, near: 0 }], { pins: 4, symbols: 6 });
+  const g = shareGrid(
+    [
+      { exact: 1, near: 2 },
+      { exact: 4, near: 0 },
+    ],
+    { pins: 4, symbols: 6 }
+  );
   assert.equal(g, '🟩🟨🟨⬛\n🟩🟩🟩🟩');
 });
 

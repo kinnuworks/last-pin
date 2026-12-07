@@ -1,0 +1,92 @@
+// The game's Platform on Reddit: Devvit's Redis, Reddit API and realtime.
+import { context, reddit, realtime, redis } from '@devvit/web/server';
+import type { Platform } from '../routes/game.ts';
+import { dayPostKey, postKey } from '../routes/game.ts';
+import { channelFor } from '../../shared/api.ts';
+import { readView } from '../game/vault.ts';
+import { pinnedText, vaultTitle } from '../game/pinned.ts';
+import type { RedisLike } from '../store/types.ts';
+
+const pinKey = (day: string) => `day:${day}:pin`;
+const postingKey = (day: string) => `day:${day}:posting`;
+
+async function postVault(day: string): Promise<string | undefined> {
+  const existing = await redis.get(dayPostKey(day));
+  if (existing) return existing;
+  // Only one caller posts a day's vault, however many race here.
+  if (
+    !(await redis.set(postingKey(day), '1', {
+      nx: true,
+      expiration: new Date(Date.now() + 120_000),
+    }))
+  )
+    return undefined;
+  const post = await reddit.submitCustomPost({
+    title: vaultTitle(day),
+    textFallback: {
+      text: "Last Pin: today's shared lock. Open the post in the Reddit app or on the web to play.",
+    },
+  });
+  await redis.set(postKey(post.id), day);
+  await redis.set(dayPostKey(day), post.id);
+  const view = await readView(
+    redis as unknown as RedisLike,
+    day,
+    null,
+    Date.now()
+  );
+  if (view) {
+    const comment = await reddit.submitComment({
+      id: post.id,
+      text: pinnedText(view),
+      runAs: 'APP',
+    });
+    await comment
+      .distinguish(true)
+      .catch((e) => console.error('could not pin the comment', e));
+    await redis.set(pinKey(day), comment.id);
+  }
+  console.log(
+    `LASTPIN posted vault ${day} as ${post.id} in r/${context.subredditName}`
+  );
+  return post.id;
+}
+
+async function refreshPinned(day: string): Promise<void> {
+  const id = await redis.get(pinKey(day));
+  const view = await readView(
+    redis as unknown as RedisLike,
+    day,
+    null,
+    Date.now()
+  );
+  if (!id || !view) return;
+  const comment = await reddit.getCommentById(id as `t1_${string}`);
+  await comment.edit({ text: pinnedText(view) });
+}
+
+async function replyAsUser(
+  day: string,
+  text: string
+): Promise<string | undefined> {
+  const id = await redis.get(pinKey(day));
+  const target = (id ??
+    (await redis.get(dayPostKey(day))) ??
+    context.postId) as `t1_${string}` | `t3_${string}` | undefined;
+  if (!target) throw new Error('no post to reply to');
+  const reply = await reddit.submitComment({ id: target, text, runAs: 'USER' });
+  return reply.url;
+}
+
+export const devvitPlatform: Platform = {
+  redis: redis as unknown as RedisLike,
+  now: () => Date.now(),
+  user: async () => (await reddit.getCurrentUsername()) ?? null,
+  postId: () => context.postId,
+  postVault,
+  refreshPinned,
+  replyAsUser,
+  broadcast: async (day, msg) => {
+    await realtime.send(channelFor(day), msg as never);
+  },
+};

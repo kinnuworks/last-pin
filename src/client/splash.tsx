@@ -1,61 +1,138 @@
+// The inline feed card: tap-only, readable at 320 px tall. Shows the live lock
+// without opening the post: codes left, the newest guesses, who opened what.
 import './index.css';
 
-import { navigateTo } from '@devvit/web/client';
-import { context, requestExpandedMode } from '@devvit/web/client';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { expand } from './bridge';
+import { Code, Pegs } from './ui/pins';
+import { prettyDay, untilTomorrow, useVault } from './useVault';
 
 export const Splash = () => {
-  return (
-    <div className="flex relative flex-col justify-center items-center min-h-screen gap-4 bg-white dark:bg-gray-900">
-      <img
-        className="object-contain w-1/2 max-w-[250px] mx-auto"
-        src="/snoo.png"
-        alt="Snoo"
-      />
-      <div className="flex flex-col items-center gap-2">
-        <h1 className="text-2xl font-bold text-center text-gray-900 dark:text-white">
-          Hey {context.username ?? 'user'} 👋
-        </h1>
-        <p className="text-base text-center text-gray-600 dark:text-gray-300">
-          Edit{' '}
-          <span className="bg-[#e5ebee] dark:bg-gray-700 px-1 py-0.5 rounded">
-            src/client/splash.tsx
-          </span>{' '}
-          to get started.
+  const { load } = useVault();
+
+  if (load.kind !== 'ready') {
+    return (
+      <main className="h-full flex flex-col items-center justify-center gap-3 p-4 bg-stone-50 text-stone-900 dark:bg-stone-900 dark:text-stone-100">
+        <h1 className="text-xl font-bold">Last Pin</h1>
+        <p className="text-sm opacity-70" data-testid="card-status">
+          {load.kind === 'loading' ? 'Opening the vault…' : load.message}
         </p>
+      </main>
+    );
+  }
+
+  const v = load.view;
+  const allOpen = v.current >= v.locks.length;
+  const lock = v.locks[Math.min(v.current, v.locks.length - 1)]!;
+  const recent = lock.wall.slice(-3);
+  const lastOpened = [...v.locks].reverse().find((l) => l.status === 'open');
+  const cta =
+    v.final || allOpen
+      ? 'See how it went'
+      : v.you.used >= v.you.allowance
+        ? 'Watch the wall'
+        : 'Try the lock';
+
+  return (
+    <main
+      className="h-full flex flex-col gap-2 p-3 bg-stone-50 text-stone-900 dark:bg-stone-900 dark:text-stone-100 overflow-hidden"
+      data-testid="card"
+    >
+      <header className="flex items-baseline justify-between">
+        <h1 className="text-lg font-bold">Last Pin</h1>
+        <span className="text-xs opacity-70">
+          {prettyDay(v.day)} ·{' '}
+          {v.final ? 'closed' : `new vault in ${untilTomorrow(v.endsAt)}`}
+        </span>
+      </header>
+
+      <div
+        className="flex items-center gap-2 text-xs"
+        aria-label="today's locks"
+      >
+        {v.locks.map((l) => (
+          <span
+            key={l.index}
+            className={
+              'px-2 py-0.5 rounded-full border ' +
+              (l.status === 'open'
+                ? 'bg-emerald-600 border-emerald-600 text-white'
+                : l.status === 'current'
+                  ? 'border-current font-semibold'
+                  : 'border-current opacity-40')
+            }
+          >
+            {l.status === 'open' ? '✓ ' : ''}Lock {l.index + 1}
+          </span>
+        ))}
       </div>
-      <div className="flex items-center justify-center mt-5">
+
+      <section className="flex items-end gap-3">
+        {allOpen ? (
+          <p
+            className="text-2xl font-bold leading-tight"
+            data-testid="card-counter"
+          >
+            All four locks opened
+          </p>
+        ) : (
+          <>
+            <p
+              className="text-5xl font-extrabold tabular-nums leading-none"
+              data-testid="card-counter"
+            >
+              {lock.codesLeft}
+            </p>
+            <p className="text-sm leading-tight pb-1">
+              {lock.codesLeft === 1
+                ? 'code left on'
+                : 'codes still possible on'}{' '}
+              lock {lock.index + 1}
+              <br />
+              <span className="opacity-70">
+                of {lock.size}, after {lock.wallCount}{' '}
+                {lock.wallCount === 1 ? 'guess' : 'guesses'} by {v.players}{' '}
+                {v.players === 1 ? 'player' : 'players'}
+              </span>
+            </p>
+          </>
+        )}
+      </section>
+
+      <ol
+        className="flex flex-col gap-1 text-sm min-h-0"
+        data-testid="card-wall"
+      >
+        {recent.length === 0 && !allOpen && (
+          <li className="opacity-70">
+            No guesses yet. The first one cuts the most.
+          </li>
+        )}
+        {recent.map((e, i) => (
+          <li key={i} className="flex items-center gap-2">
+            <Code code={e.guess} size={16} />
+            <Pegs fb={e.fb} pins={lock.spec.pins} />
+            <span className="truncate opacity-70">{e.user}</span>
+          </li>
+        ))}
+      </ol>
+
+      <footer className="mt-auto flex items-center justify-between gap-2">
+        <span className="text-xs opacity-80 truncate">
+          {lastOpened
+            ? `Lock ${lastOpened.index + 1} opened by ${lastOpened.opener}`
+            : 'Nobody has opened a lock yet'}
+        </span>
         <button
-          className="flex items-center justify-center bg-[#d93900] dark:bg-orange-600 text-white w-auto h-10 rounded-full cursor-pointer transition-colors px-4 hover:bg-[#c23300] dark:hover:bg-orange-700"
-          onClick={(e) => requestExpandedMode(e.nativeEvent, 'game')}
+          className="shrink-0 h-10 px-5 rounded-full bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-semibold"
+          onClick={(e) => expand(e, 'game')}
+          data-testid="card-cta"
         >
-          Tap to Start
-        </button>
-      </div>
-      <footer className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-3 text-[0.8em] text-gray-600 dark:text-gray-400">
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://developers.reddit.com/docs')}
-        >
-          Docs
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://www.reddit.com/r/Devvit')}
-        >
-          r/Devvit
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://discord.com/invite/R7yu2wh9Qz')}
-        >
-          Discord
+          {cta}
         </button>
       </footer>
-    </div>
+    </main>
   );
 };
 

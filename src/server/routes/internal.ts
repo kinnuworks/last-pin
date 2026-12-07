@@ -1,0 +1,61 @@
+// Reddit-side endpoints: install trigger, midnight scheduler, mod menu.
+import { Hono } from 'hono';
+import type { UiResponse, TriggerResponse } from '@devvit/web/shared';
+import type { Platform } from './game.ts';
+import { dayPostKey } from './game.ts';
+import { dayOf, ensureVault } from '../game/vault.ts';
+
+export function internalRoutes(p: Platform) {
+  const r = new Hono();
+
+  const postToday = async () => {
+    const day = dayOf(p.now());
+    await ensureVault(p.redis, day, p.now());
+    return (await p.postVault(day)) ?? (await p.redis.get(dayPostKey(day)));
+  };
+
+  r.post('/triggers/on-app-install', async (c) => {
+    try {
+      const id = await postToday();
+      return c.json<TriggerResponse>({
+        status: 'success',
+        message: `vault post ${id}`,
+      });
+    } catch (e) {
+      console.error('install post failed', e);
+      return c.json<TriggerResponse>(
+        { status: 'error', message: 'could not post the vault' },
+        400
+      );
+    }
+  });
+
+  r.post('/scheduler/daily-vault', async (c) => {
+    try {
+      const id = await postToday();
+      return c.json({ status: 'ok', id });
+    } catch (e) {
+      console.error('scheduled post failed', e);
+      return c.json({ status: 'error' }, 500);
+    }
+  });
+
+  r.post('/menu/post-today', async (c) => {
+    try {
+      const id = await postToday();
+      return c.json<UiResponse>(
+        id
+          ? {
+              showToast: "Today's vault is up",
+              navigateTo: `https://reddit.com/comments/${id.replace(/^t3_/, '')}`,
+            }
+          : { showToast: 'Posting, try again in a moment' }
+      );
+    } catch (e) {
+      console.error('menu post failed', e);
+      return c.json<UiResponse>({ showToast: 'Could not post the vault' }, 400);
+    }
+  });
+
+  return r;
+}

@@ -1,0 +1,332 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MemoryRedis } from '../store/memory.ts';
+import {
+  CHAIN,
+  DAILY_GUESSES,
+  type Code,
+  allCodes,
+  feedback,
+  lockSize,
+  remaining,
+  seededRandom,
+} from '../../shared/engine.ts';
+import {
+  buildView,
+  crewOf,
+  dayEnd,
+  dayOf,
+  ensureVault,
+  keys,
+  loadVault,
+  readView,
+  submitGuess,
+} from './vault.ts';
+
+const NOW = Date.parse('2026-12-07T10:00:00Z');
+const DAY = dayOf(NOW);
+let n = 0;
+const rid = () => `req-${++n}-${Math.random().toString(36).slice(2, 8)}`;
+
+async function fresh(seed = 7) {
+  const redis = new MemoryRedis();
+  const v = await ensureVault(redis, DAY, NOW, seededRandom(seed));
+  return { redis, v };
+}
+
+test('vault is created once even when many requests race', async () => {
+  const redis = new MemoryRedis();
+  const made = await Promise.all(
+    Array.from({ length: 20 }, (_, i) =>
+      ensureVault(redis, DAY, NOW, seededRandom(i))
+    )
+  );
+  const codes = new Set(
+    made.map((v) => JSON.stringify(v.locks.map((l) => l.code)))
+  );
+  assert.equal(codes.size, 1);
+  assert.equal(made[0]!.locks.length, CHAIN.length);
+});
+
+test('no unopened code ever leaves the server', async () => {
+  const { redis, v } = await fresh();
+  const r = await submitGuess(redis, {
+    day: DAY,
+    user: 'a',
+    lock: 0,
+    guess: [0, 0, 0],
+    reqId: rid(),
+    now: NOW,
+  });
+  assert.equal(r.status, 'accepted');
+  const text = JSON.stringify(r);
+  for (let i = 0; i < v.locks.length; i++) {
+    const lockView = (r as { view: { locks: { code?: Code }[] } }).view.locks[
+      i
+    ]!;
+    if (lockView.code) assert.ok(i === 0 && (r as { opened: boolean }).opened);
+  }
+  assert.ok(!/"code"/.test(text) || (r as { opened: boolean }).opened);
+  const view = await readView(redis, DAY, 'b', NOW);
+  assert.ok(
+    view!.locks.every((l) => l.code === undefined || l.status === 'open')
+  );
+});
+
+test('feedback, codes left and the wall match the engine', async () => {
+  const { redis, v } = await fresh(3);
+  const spec = CHAIN[0]!;
+  const guesses: Code[] = [
+    [0, 1, 2],
+    [1, 1, 3],
+    [2, 0, 1],
+  ];
+  const clues = [];
+  for (const g of guesses) {
+    const r = await submitGuess(redis, {
+      day: DAY,
+      user: 'p' + clues.length,
+      lock: 0,
+      guess: g,
+      reqId: rid(),
+      now: NOW,
+    });
+    if (r.status !== 'accepted') break;
+    const fb = feedback(v.locks[0]!.code, g);
+    assert.deepEqual(r.fb, fb);
+    clues.push({ guess: g, fb });
+    assert.equal(r.left, remaining(spec, clues).length);
+    if (r.opened) break;
+  }
+  const view = await readView(redis, DAY, null, NOW);
+  assert.equal(view!.locks[0]!.wallCount, clues.length);
+});
+
+test('opening the lock: exactly one opener under 40 concurrent players, next lock goes live', async () => {
+  const { redis, v } = await fresh(11);
+  const secret = v.locks[0]!.code;
+  const players = Array.from({ length: 40 }, (_, i) => `u${i}`);
+  const results = await Promise.all(
+    players.map((u) =>
+      submitGuess(redis, {
+        day: DAY,
+        user: u,
+        lock: 0,
+        guess: secret,
+        reqId: rid(),
+        now: NOW,
+      })
+    )
+  );
+  const opened = results.filter((r) => r.status === 'accepted' && r.opened);
+  const stale = results.filter((r) => r.status === 'stale');
+  assert.equal(opened.length, 1);
+  assert.equal(stale.length, 39);
+  const after = await loadVault(redis, DAY);
+  assert.equal(after!.cur, 1);
+  assert.equal(after!.walls[0]!.length, 1);
+  assert.equal(redis.conflicts > 0, true);
+});
+
+test('a double tap with the same request id counts once', async () => {
+  const { redis } = await fresh();
+  const id = rid();
+  const [a, b] = await Promise.all([
+    submitGuess(redis, {
+      day: DAY,
+      user: 'a',
+      lock: 0,
+      guess: [1, 2, 3],
+      reqId: id,
+      now: NOW,
+    }),
+    submitGuess(redis, {
+      day: DAY,
+      user: 'a',
+      lock: 0,
+      guess: [1, 2, 3],
+      reqId: id,
+      now: NOW,
+    }),
+  ]);
+  assert.deepEqual(a, b);
+  const used = await redis.hGetAll(keys(DAY).used);
+  assert.equal(used.a, '1');
+});
+
+test('the daily allowance holds, even when spent in parallel', async () => {
+  const { redis, v } = await fresh(5);
+  // A guess that can never open lock 1 (wrong length is invalid, so pick a code != secret).
+  const wrong = allCodes(CHAIN[0]!).find(
+    (c) => c.join() !== v.locks[0]!.code.join()
+  )!;
+  const rs = await Promise.all(
+    Array.from({ length: DAILY_GUESSES + 6 }, () =>
+      submitGuess(redis, {
+        day: DAY,
+        user: 'solo',
+        lock: 0,
+        guess: wrong,
+        reqId: rid(),
+        now: NOW,
+      })
+    )
+  );
+  assert.equal(rs.filter((r) => r.status === 'accepted').length, DAILY_GUESSES);
+  assert.equal(rs.filter((r) => r.status === 'out').length, 6);
+});
+
+test('bad input is refused without spending a guess', async () => {
+  const { redis } = await fresh();
+  for (const g of [[0, 0], [0, 0, 9], 'abc', null, [0.5, 0, 0], [0, 0, 0, 0]]) {
+    const r = await submitGuess(redis, {
+      day: DAY,
+      user: 'a',
+      lock: 0,
+      guess: g,
+      reqId: rid(),
+      now: NOW,
+    });
+    assert.equal(r.status, 'invalid');
+  }
+  assert.equal(
+    (
+      await submitGuess(redis, {
+        day: DAY,
+        user: null,
+        lock: 0,
+        guess: [0, 0, 0],
+        reqId: rid(),
+        now: NOW,
+      })
+    ).status,
+    'signin'
+  );
+  assert.equal(
+    (
+      await submitGuess(redis, {
+        day: DAY,
+        user: 'a',
+        lock: 0,
+        guess: [0, 0, 0],
+        reqId: 'x',
+        now: NOW,
+      })
+    ).status,
+    'invalid'
+  );
+  const used = await redis.hGetAll(keys(DAY).used);
+  assert.equal(used.a, undefined);
+});
+
+test('after midnight the vault is closed and every code is shown', async () => {
+  const { redis } = await fresh();
+  const later = dayEnd(DAY) + 1000;
+  const r = await submitGuess(redis, {
+    day: DAY,
+    user: 'a',
+    lock: 0,
+    guess: [0, 0, 0],
+    reqId: rid(),
+    now: later,
+  });
+  assert.equal(r.status, 'closed');
+  const view = await readView(redis, DAY, 'a', later);
+  assert.ok(view!.final);
+  assert.ok(view!.locks.every((l) => Array.isArray(l.code)));
+  assert.ok(
+    view!.locks.every((l) => l.status === 'unopened' || l.status === 'open')
+  );
+});
+
+test('a lone player can play the whole day: solver opens lock 1 and moves on', async () => {
+  const { redis } = await fresh(21);
+  let lock = 0;
+  let opened = 0;
+  for (let i = 0; i < DAILY_GUESSES; i++) {
+    const view = (await readView(redis, DAY, 'solo', NOW))!;
+    lock = view.current;
+    const L = view.locks[lock]!;
+    const clues = L.wall.map((e) => ({ guess: e.guess, fb: e.fb }));
+    const pick = remaining(L.spec, clues)[0]!;
+    const r = await submitGuess(redis, {
+      day: DAY,
+      user: 'solo',
+      lock,
+      guess: pick,
+      reqId: rid(),
+      now: NOW,
+    });
+    assert.equal(r.status, 'accepted');
+    if (r.status === 'accepted' && r.opened) opened++;
+  }
+  assert.ok(
+    opened >= 1,
+    'a lone player opens at least the first lock with 10 guesses'
+  );
+  const view = (await readView(redis, DAY, 'solo', NOW))!;
+  assert.equal(view.you.used, DAILY_GUESSES);
+  assert.deepEqual(view.you.opened.length, opened);
+  assert.equal(view.you.feedback.length, DAILY_GUESSES);
+});
+
+test('crew credit sums to the information the whole wall removed', async () => {
+  const { redis } = await fresh(9);
+  const view0 = (await readView(redis, DAY, null, NOW))!;
+  const spec = view0.locks[2]!.spec;
+  // Work on lock 3's spec directly through crewOf with a synthetic wall.
+  const secret: Code = [1, 2, 3, 4];
+  const guesses: Code[] = [
+    [0, 0, 1, 1],
+    [2, 2, 3, 3],
+    [1, 2, 4, 3],
+    [5, 2, 3, 4],
+  ];
+  const wall = [];
+  const clues = [];
+  for (const [i, g] of guesses.entries()) {
+    const fb = feedback(secret, g);
+    clues.push({ guess: g, fb });
+    wall.push({
+      user: i % 2 ? 'b' : 'a',
+      guess: g,
+      fb,
+      left: remaining(spec, clues).length,
+      at: NOW,
+    });
+  }
+  const crew = crewOf(spec, wall);
+  const total = crew.reduce((s, m) => s + m.bits, 0);
+  const expected = Math.log2(lockSize(spec) / wall[wall.length - 1]!.left);
+  assert.ok(Math.abs(total - expected) < 0.02, `${total} vs ${expected}`);
+  assert.equal(
+    crew.reduce((s, m) => s + m.guesses, 0),
+    guesses.length
+  );
+});
+
+test('the view counts players and your own credit', async () => {
+  const { redis } = await fresh(2);
+  await submitGuess(redis, {
+    day: DAY,
+    user: 'a',
+    lock: 0,
+    guess: [0, 1, 2],
+    reqId: rid(),
+    now: NOW,
+  });
+  await submitGuess(redis, {
+    day: DAY,
+    user: 'b',
+    lock: 0,
+    guess: [3, 3, 1],
+    reqId: rid(),
+    now: NOW,
+  });
+  const v = (await loadVault(redis, DAY))!;
+  const used = await redis.hGetAll(keys(DAY).used);
+  const view = buildView(v, 'a', used, NOW);
+  assert.equal(view.players, 2);
+  assert.equal(view.you.used, 1);
+  assert.ok(view.you.bits >= 0);
+});

@@ -13,6 +13,15 @@ run() { local name=$1; shift; if ! "$@" > ".kit/logs/check-$name.log" 2>&1; then
 
 run unit npm run -s test:unit
 run types npm run -s test:types
+run lint npm run -s lint
+run build ./heavy.sh npx vite build
+# Demo path in a real browser on the local harness (real routes, in-memory Redis).
+# Stops any harness it started; the last-pin test records the rough-cut video.
+pkill -f "src/harness/server.ts" 2>/dev/null || true
+run e2e npx playwright test
+pkill -f "src/harness/server.ts" 2>/dev/null || true
+latest=$(ls -t .kit/shots/pw/*last-pin*/video.webm 2>/dev/null | head -n 1 || true)
+if [ -n "$latest" ]; then cp "$latest" .kit/shots/rough-cut.webm; echo "ok: rough cut .kit/shots/rough-cut.webm"; fi
 
 # Evidence labels: once evidence/EVAL_PLAN.md exists, the public text (README, submission text,
 # video script) must label every evidence claim for its kind.

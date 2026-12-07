@@ -5,7 +5,8 @@
 
 import type { RedisLike, TxLike } from './types.ts';
 
-type Value = { kind: 'str'; v: string } | { kind: 'hash'; v: Map<string, string> };
+type Value =
+  { kind: 'str'; v: string } | { kind: 'hash'; v: Map<string, string> };
 
 export class MemoryRedis implements RedisLike {
   private data = new Map<string, Value>();
@@ -99,7 +100,9 @@ export class MemoryRedis implements RedisLike {
   }
 
   async hGetAll(key: string) {
-    return Object.fromEntries(this.hash(key, false) ?? new Map<string, string>());
+    return Object.fromEntries(
+      this.hash(key, false) ?? new Map<string, string>()
+    );
   }
 
   async hSet(key: string, fieldValues: Record<string, string>) {
