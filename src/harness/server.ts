@@ -238,6 +238,9 @@ app.get('/harness/pinned', (c) =>
   c.text([...pinned.entries()].map(([d, t]) => `# ${d}\n${t}`).join('\n\n'))
 );
 app.get('/harness/replies', (c) => c.json(replies));
+app.get('/harness/listeners', (c) =>
+  c.json({ n: [...listeners.values()].reduce((a, set) => a + set.size, 0) })
+);
 app.get('/harness/flairs', (c) => c.json(Object.fromEntries(flairs)));
 app.get('/harness/secret', async (c) => {
   // Test-only peek used by the demo-path check to play the last pin; never part of the game API.

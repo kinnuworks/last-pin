@@ -368,6 +368,95 @@ function EndCard({
   );
 }
 
+// Plays a closed lock's wall back one guess at a time (yesterday's vault).
+function useReplay(lock: LockView) {
+  const [idx, setIdx] = useState<number | null>(null);
+  useEffect(() => {
+    if (idx === null || idx >= lock.wall.length) return;
+    const step = Math.max(
+      120,
+      Math.min(700, 15000 / Math.max(1, lock.wall.length))
+    );
+    const t = setTimeout(() => setIdx(idx + 1), step);
+    return () => clearTimeout(t);
+  }, [idx, lock.wall.length]);
+  const shown: LockView =
+    idx === null
+      ? lock
+      : {
+          ...lock,
+          status:
+            idx >= lock.wall.length && lock.status === 'open'
+              ? 'open'
+              : 'current',
+          wall: lock.wall.slice(0, idx),
+          wallCount: idx,
+          codesLeft: idx ? lock.wall[idx - 1]!.left : lock.size,
+        };
+  return {
+    shown,
+    playing: idx !== null && idx < lock.wall.length,
+    start: () => setIdx(0),
+    stop: () => setIdx(null),
+  };
+}
+
+function LockPanel({
+  lock,
+  final,
+  me,
+  replayable,
+}: {
+  lock: LockView;
+  final: boolean;
+  me: string | null;
+  replayable: boolean;
+}) {
+  const { shown, playing, start, stop } = useReplay(lock);
+  return (
+    <>
+      <Meter lock={shown} />
+
+      {!playing && (lock.status === 'open' || (final && lock.code)) ? (
+        <p
+          className="text-sm flex items-center gap-2 flex-wrap"
+          data-testid="opened"
+        >
+          {lock.status === 'open' ? (
+            <>
+              Opened by <b>{lock.opener}</b> with
+            </>
+          ) : (
+            <>Never opened. The code was</>
+          )}
+          <Code code={lock.code ?? []} size={20} />
+          {lock.crew && lock.crew.length > 1 && (
+            <span className="opacity-80">
+              Crew:{' '}
+              {lock.crew
+                .filter((m) => m.bits > 0)
+                .slice(0, 5)
+                .map((m) => `${m.user} ${m.bits.toFixed(1)} bits`)
+                .join(', ')}
+            </span>
+          )}
+        </p>
+      ) : null}
+
+      <Wall lock={shown} me={me} />
+      {replayable && lock.wall.length > 0 && (
+        <button
+          className="h-10 px-4 rounded-full border border-current self-start"
+          onClick={playing ? stop : start}
+          data-testid="replay"
+        >
+          {playing ? 'Stop' : 'Play the wall back'}
+        </button>
+      )}
+    </>
+  );
+}
+
 export const App = () => {
   const { load, guess } = useVault(
     yesterdayMode ? '/api/yesterday' : '/api/state'
@@ -489,39 +578,17 @@ export const App = () => {
         </p>
       )}
 
-      <Meter lock={lock} />
-
-      {lock.status === 'open' || (v.final && lock.code) ? (
-        <p
-          className="text-sm flex items-center gap-2 flex-wrap"
-          data-testid="opened"
-        >
-          {lock.status === 'open' ? (
-            <>
-              Opened by <b>{lock.opener}</b> with
-            </>
-          ) : (
-            <>Never opened. The code was</>
-          )}
-          <Code code={lock.code ?? []} size={20} />
-          {lock.crew && lock.crew.length > 1 && (
-            <span className="opacity-80">
-              Crew:{' '}
-              {lock.crew
-                .filter((m) => m.bits > 0)
-                .slice(0, 5)
-                .map((m) => `${m.user} ${m.bits.toFixed(1)} bits`)
-                .join(', ')}
-            </span>
-          )}
-        </p>
-      ) : null}
-
-      <Wall lock={lock} me={v.you.name} />
+      <LockPanel
+        key={`panel-${lock.index}`}
+        lock={lock}
+        final={v.final}
+        me={v.you.name}
+        replayable={yesterdayMode}
+      />
 
       {canPlay ? (
         <Composer
-          key={lock.index}
+          key={`composer-${lock.index}`}
           lock={lock}
           left={v.you.allowance - v.you.used}
           onSubmit={submit}

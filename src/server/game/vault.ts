@@ -155,7 +155,8 @@ export function buildView(
   v: StoredVault,
   user: string | null,
   used: Record<string, string>,
-  now: number
+  now: number,
+  wallLimit = WALL_LIMIT
 ): VaultView {
   const final = now >= dayEnd(v.day);
   const locks: LockView[] = v.locks.map((l, index) => {
@@ -178,7 +179,7 @@ export function buildView(
       size,
       codesLeft: wall.length ? wall[wall.length - 1]!.left : size,
       wallCount: wall.length,
-      wall: wall.slice(-WALL_LIMIT),
+      wall: wall.slice(-wallLimit),
     };
     if (opened) {
       view.opener = l.opener!;
@@ -227,14 +228,15 @@ export async function readView(
   redis: RedisLike,
   day: string,
   user: string | null,
-  now: number
+  now: number,
+  wallLimit = WALL_LIMIT
 ): Promise<VaultView | undefined> {
   const k = keys(day);
   const [v, used] = await Promise.all([
     loadVault(redis, day),
     redis.hGetAll(k.used),
   ]);
-  return v ? buildView(v, user, used, now) : undefined;
+  return v ? buildView(v, user, used, now, wallLimit) : undefined;
 }
 
 export type GuessStats = { attempts: number; conflicts: number };

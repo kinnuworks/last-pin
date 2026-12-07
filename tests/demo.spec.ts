@@ -84,6 +84,13 @@ test('live wall: another player guesses and the open view updates without a relo
   await page.goto('/game.html');
   const rows = page.getByTestId('wall').locator('li');
   const n0 = await rows.count();
+  // Wait until the page is listening before the other player guesses.
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get('/harness/listeners')).json()).n
+    )
+    .toBeGreaterThan(0);
   await page.request.post('/harness/guess-as/test_zed');
   await expect(page.getByTestId('wall')).toContainText('test_zed');
   expect(await rows.count()).toBeGreaterThan(n0);
@@ -123,6 +130,14 @@ test("yesterday's vault shows every code and the opener", async ({ page }) => {
   await expect(page.getByTestId('opened')).toContainText('Opened by test_');
   await page.getByTestId('lock-3').click();
   await expect(page.getByTestId('opened')).toContainText('Never opened');
+  // Play lock 1's wall back: the counter starts full and falls guess by guess.
+  await page.getByTestId('lock-0').click();
+  await page.getByTestId('replay').click();
+  await expect(page.getByTestId('replay')).toHaveText('Stop');
+  await expect(page.getByTestId('opened')).toHaveCount(0);
+  await expect(page.getByTestId('opened')).toContainText('Opened by test_', {
+    timeout: 20_000,
+  });
 });
 
 for (const state of [

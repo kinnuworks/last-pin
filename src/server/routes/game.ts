@@ -96,7 +96,8 @@ export function gameRoutes(p: Platform) {
 
   api.get('/yesterday', async (c) => {
     const day = previousDay(await dayForPost(p));
-    const view = await readView(p.redis, day, await p.user(), p.now());
+    // A closed day: the whole wall goes out, so the client can play it back.
+    const view = await readView(p.redis, day, await p.user(), p.now(), 5000);
     if (!view)
       return c.json<StateResponse>(
         { status: 'none', reason: 'no vault the day before' },
