@@ -24,7 +24,7 @@ Then open http://localhost:5178/game.html?state=nearly. One code is left; the wa
 
 ## How a day works
 
-- Each day has one vault with four locks, opened in order: 3 pins of 4 symbols (64 codes), 4 of 5 (625), 4 of 6 (1,296), 5 of 6 (7,776).
+- Each day's vault starts with four locks, opened in order: 3 pins of 4 symbols (64 codes), 4 of 5 (625), 4 of 6 (1,296), 5 of 6 (7,776). A busy sub never runs out: whenever the last lock opens, a deeper one of 6 pins and 6 symbols (46,656 codes) takes its place.
 - A guess gets back how many pins are the right symbol in the right place (filled dot) and how many are the right symbol in the wrong place (ring). The server scores every guess; codes leave the server only when a lock opens or the day ends.
 - Each player has 10 guesses a day across the whole vault.
 - After each guess the wall shows how many codes still fit every clue so far. When it reaches 1, the next player to enter it opens the lock.

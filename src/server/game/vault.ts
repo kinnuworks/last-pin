@@ -2,6 +2,7 @@
 // Works against any RedisLike: the Devvit client on Reddit, MemoryRedis locally.
 import {
   CHAIN,
+  specAt,
   DAILY_GUESSES,
   type Clue,
   type Code,
@@ -331,6 +332,17 @@ export async function submitGuess(
       L.opener = user;
       L.openedAt = now;
       v.cur += 1;
+      if (v.cur >= v.locks.length) {
+        // The last lock of the day fell: a deeper one takes its place.
+        const spec = specAt(v.cur);
+        v.locks.push({
+          spec,
+          code: Array.from({ length: spec.pins }, () =>
+            Math.floor(secureRandom() * spec.symbols)
+          ),
+        });
+        v.walls.push([]);
+      }
     }
     used[user] = String(usedNow + 1);
     const result: GuessResponse = {

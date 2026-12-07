@@ -64,8 +64,9 @@ function Meter({ lock }: { lock: LockView }) {
               : 'codes still possible'}
           <br />
           <span className="opacity-70">
-            of {lock.size} ({lock.spec.pins} pins, {lock.spec.symbols} symbols),
-            after {lock.wallCount} {lock.wallCount === 1 ? 'guess' : 'guesses'}
+            of {lock.size.toLocaleString('en-US')} ({lock.spec.pins} pins,{' '}
+            {lock.spec.symbols} symbols), after {lock.wallCount}{' '}
+            {lock.wallCount === 1 ? 'guess' : 'guesses'}
           </span>
         </p>
       </div>
@@ -275,9 +276,7 @@ function EndCard({
     .join('\n');
   const why = v.final
     ? 'This vault is closed.'
-    : v.current >= v.locks.length
-      ? 'The sub opened every lock today.'
-      : "You've used today's 10 guesses.";
+    : "You've used today's 10 guesses.";
   return (
     <section
       className="flex flex-col gap-2 border-t border-stone-200 dark:border-stone-700 pt-2"
@@ -294,8 +293,8 @@ function EndCard({
           .
         </li>
         <li>
-          The sub: {opened.length} of {v.locks.length} locks opened by{' '}
-          {v.players} {v.players === 1 ? 'player' : 'players'}.
+          The sub: {opened.length} {opened.length === 1 ? 'lock' : 'locks'}{' '}
+          opened by {v.players} {v.players === 1 ? 'player' : 'players'}.
         </li>
         {v.you.streak && v.you.streak.count > 0 && (
           <li data-testid="streak">
@@ -306,8 +305,9 @@ function EndCard({
         )}
         {v.record && (
           <li data-testid="record">
-            This sub's record: {v.record.locks} of {v.locks.length} locks opened
-            in one day ({prettyDay(v.record.day)}).
+            This sub's record: {v.record.locks}{' '}
+            {v.record.locks === 1 ? 'lock' : 'locks'} opened in one day (
+            {prettyDay(v.record.day)}).
           </li>
         )}
         {!v.final && <li>Next vault in {untilTomorrow(v.endsAt)}.</li>}
@@ -560,7 +560,10 @@ export const App = () => {
         </span>
       </header>
 
-      <nav className="flex gap-2 text-sm" aria-label="locks">
+      <nav
+        className="flex gap-2 text-sm overflow-x-auto pb-1"
+        aria-label="locks"
+      >
         {v.locks.map((l) => (
           <button
             key={l.index}
@@ -572,7 +575,7 @@ export const App = () => {
               )
             }
             className={
-              'px-3 py-1 rounded-full border ' +
+              'px-3 py-1 rounded-full border shrink-0 whitespace-nowrap ' +
               (l.index === shownIndex ? 'ring-2 ring-amber-500 ' : '') +
               (l.status === 'open'
                 ? 'bg-emerald-600 border-emerald-600 text-white'

@@ -14,6 +14,16 @@ export const CHAIN: readonly LockSpec[] = [
   { pins: 5, symbols: 6 },
 ];
 
+// After the chain, a busy sub keeps going: every further lock is 6 pins of 6
+// symbols (every pin theme has six pictures, and six pins still fit a phone).
+export function deeperSpec(): LockSpec {
+  return { pins: 6, symbols: 6 };
+}
+
+export function specAt(index: number): LockSpec {
+  return CHAIN[index] ?? deeperSpec();
+}
+
 export const DAILY_GUESSES = 10;
 export const MAX_SYMBOLS = 8;
 

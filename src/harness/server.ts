@@ -170,6 +170,7 @@ export const SCENARIOS = [
   'opened',
   'out',
   'allopen',
+  'deep',
   'yesterday',
 ] as const;
 
@@ -213,6 +214,11 @@ async function seed(state: string) {
   }
   if (state === 'allopen')
     for (let k = 0; k < CHAIN.length; k++) await openCurrent(day, rnd, now);
+  if (state === 'deep') {
+    // A busy sub: the chain and two deeper locks opened, the next one under way.
+    for (let k = 0; k < CHAIN.length + 2; k++) await openCurrent(day, rnd, now);
+    await narrowTo(day, 2000, rnd, now);
+  }
   if (state === 'yesterday') {
     const y = previousDay(day);
     const then = now - 86_400_000;

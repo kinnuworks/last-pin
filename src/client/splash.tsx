@@ -8,6 +8,7 @@ import { expand } from './bridge';
 import { Code, Pegs } from './ui/pins';
 import { setPinTheme } from './ui/pins';
 import { prettyDay, untilTomorrow, useVault } from './useVault';
+import type { LockView } from '../shared/api';
 
 export const Splash = () => {
   const { load } = useVault();
@@ -54,7 +55,7 @@ export const Splash = () => {
         aria-label="today's locks"
       >
         <span className="opacity-70">Today's vault:</span>
-        {v.locks.map((l) => (
+        {chips(v.locks).map((l) => (
           <span
             key={l.index}
             className={
@@ -66,7 +67,8 @@ export const Splash = () => {
                   : 'border-current opacity-40')
             }
           >
-            {l.status === 'open' ? '✓ ' : ''}Lock {l.index + 1}
+            {l.status === 'open' ? '✓ ' : ''}
+            {l.label}
           </span>
         ))}
       </div>
@@ -77,7 +79,7 @@ export const Splash = () => {
             className="text-2xl font-bold leading-tight"
             data-testid="card-counter"
           >
-            All four locks opened
+            Every lock opened
           </p>
         ) : (
           <>
@@ -94,7 +96,7 @@ export const Splash = () => {
               lock {lock.index + 1}
               <br />
               <span className="opacity-70">
-                of {lock.size}, after {lock.wallCount}{' '}
+                of {lock.size.toLocaleString('en-US')}, after {lock.wallCount}{' '}
                 {lock.wallCount === 1 ? 'guess' : 'guesses'} by {v.players}{' '}
                 {v.players === 1 ? 'player' : 'players'}
               </span>
@@ -145,3 +147,21 @@ createRoot(document.getElementById('root')!).render(
     <Splash />
   </StrictMode>
 );
+
+// On a deep day (more than four locks) the opened locks share one chip, so the row fits a phone.
+function chips(
+  locks: LockView[]
+): { index: number; status: LockView['status']; label: string }[] {
+  const one = (l: LockView) => ({
+    index: l.index,
+    status: l.status,
+    label: `Lock ${l.index + 1}`,
+  });
+  const opened = locks.filter((l) => l.status === 'open');
+  if (locks.length <= 4 || opened.length < 2) return locks.map(one);
+  const last = opened[opened.length - 1]!;
+  return [
+    { index: last.index, status: 'open', label: `Locks 1–${last.index + 1}` },
+    ...locks.filter((l) => l.status !== 'open').map(one),
+  ];
+}
