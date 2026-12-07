@@ -23,6 +23,42 @@ const SHAPES = [
   <path key="5" d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" />,
 ];
 
+// Emoji sets a moderator can pick instead of the shapes. Each set has six distinct pictures.
+const EMOJI: Record<string, { e: string; name: string }[]> = {
+  food: [
+    { e: '🍎', name: 'apple' },
+    { e: '🍋', name: 'lemon' },
+    { e: '🥑', name: 'avocado' },
+    { e: '🍇', name: 'grapes' },
+    { e: '🥕', name: 'carrot' },
+    { e: '🍩', name: 'doughnut' },
+  ],
+  space: [
+    { e: '🪐', name: 'planet' },
+    { e: '🌙', name: 'moon' },
+    { e: '⭐', name: 'star' },
+    { e: '☄️', name: 'comet' },
+    { e: '🌍', name: 'earth' },
+    { e: '🚀', name: 'rocket' },
+  ],
+  sport: [
+    { e: '⚽', name: 'football' },
+    { e: '🏀', name: 'basketball' },
+    { e: '🎾', name: 'tennis ball' },
+    { e: '🏈', name: 'american football' },
+    { e: '⚾', name: 'baseball' },
+    { e: '🏐', name: 'volleyball' },
+  ],
+};
+
+let theme = 'shapes';
+export function setPinTheme(t: string | undefined) {
+  theme = t && EMOJI[t] ? t : 'shapes';
+}
+export function symbolName(s: number): string {
+  return EMOJI[theme]?.[s]?.name ?? SYMBOLS[s]!.name;
+}
+
 export function Pin({
   s,
   size = 22,
@@ -49,6 +85,19 @@ export function Pin({
           strokeDasharray="3 3"
         />
       </svg>
+    );
+  }
+  const emoji = EMOJI[theme]?.[s];
+  if (emoji) {
+    return (
+      <span
+        role="img"
+        aria-label={emoji.name}
+        className="inline-grid place-items-center leading-none"
+        style={{ width: size, height: size, fontSize: size * 0.85 }}
+      >
+        {emoji.e}
+      </span>
     );
   }
   const sym = SYMBOLS[s]!;

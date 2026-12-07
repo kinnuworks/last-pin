@@ -57,5 +57,33 @@
       "enable": true,
       "scope": "user"
     }
+  },
+  "settings": {
+    "subreddit": {
+      "pinSymbols": {
+        "type": "select",
+        "label": "Pin symbols for this subreddit",
+        "helpText": "What the pins look like in every vault posted here.",
+        "options": [
+          {
+            "label": "Coloured shapes",
+            "value": "shapes"
+          },
+          {
+            "label": "Food",
+            "value": "food"
+          },
+          {
+            "label": "Space",
+            "value": "space"
+          },
+          {
+            "label": "Sport balls",
+            "value": "sport"
+          }
+        ],
+        "defaultValue": "shapes"
+      }
+    }
   }
 }

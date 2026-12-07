@@ -25,7 +25,7 @@ import {
 } from '../server/game/vault.ts';
 import { pinnedText } from '../server/game/pinned.ts';
 import { recordPlay } from '../server/game/streak.ts';
-import { channelFor } from '../shared/api.ts';
+import { THEMES, type Theme, channelFor } from '../shared/api.ts';
 import {
   CHAIN,
   DAILY_GUESSES,
@@ -46,7 +46,11 @@ const BOTS = [
   'test_sam',
 ];
 
-type Req = { user: string | null; postId: string | undefined };
+type Req = {
+  user: string | null;
+  postId: string | undefined;
+  theme?: string | undefined;
+};
 const als = new AsyncLocalStorage<Req>();
 let redis = new MemoryRedis();
 const pinned = new Map<string, string>();
@@ -78,6 +82,12 @@ const platform: Platform = {
   replyAsUser: async (day, text) => {
     replies.push({ day, user: als.getStore()?.user ?? null, text });
     return `http://localhost:${PORT}/harness/replies#${replies.length}`;
+  },
+  theme: async () => {
+    const t = als.getStore()?.theme;
+    return (THEMES as readonly string[]).includes(t ?? '')
+      ? (t as Theme)
+      : 'shapes';
   },
   setFlair: async (user, text) => {
     flairs.set(user, text);
@@ -215,7 +225,12 @@ const app = new Hono();
 app.use('*', async (c, next) => {
   const user = c.req.query('user') ?? ME;
   const postId = c.req.query('post');
-  await als.run({ user: user === 'anon' ? null : user, postId }, next);
+  // ?theme= on the page (sent along as the Referer) picks the pin symbols, like the mod setting.
+  const theme =
+    c.req.query('theme') ??
+    new URL(c.req.header('referer') ?? 'http://x/').searchParams.get('theme') ??
+    undefined;
+  await als.run({ user: user === 'anon' ? null : user, postId, theme }, next);
 });
 
 // ?state=<scenario> on a page load seeds that scenario once (repeat loads keep play going).

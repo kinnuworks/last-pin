@@ -43,6 +43,10 @@ export type YouView = {
   flair?: boolean;
 };
 
+// The moderator's choice of pin symbols for this subreddit.
+export const THEMES = ['shapes', 'food', 'space', 'sport'] as const;
+export type Theme = (typeof THEMES)[number];
+
 export type VaultView = {
   day: string;
   // Index of the lock being worked on; equals locks.length once all are open.
@@ -53,6 +57,7 @@ export type VaultView = {
   you: YouView;
   // Players with at least one guess today.
   players: number;
+  theme?: Theme;
 };
 
 export type GuessResponse =

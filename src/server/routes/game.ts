@@ -3,6 +3,7 @@
 import { Hono } from 'hono';
 import type {
   GuessRequest,
+  Theme,
   GuessResponse,
   StateResponse,
   VaultView,
@@ -35,6 +36,8 @@ export type Platform = {
   broadcast(day: string, msg: unknown): Promise<void>;
   // Sets the player's flair in this sub (only ever after they opt in).
   setFlair(user: string, text: string | null): Promise<void>;
+  // The subreddit's pin symbols (a moderator setting).
+  theme(): Promise<Theme>;
 };
 
 const flairKey = (user: string) => `flair:optin:${user}`;
@@ -42,6 +45,7 @@ export const flairText = (count: number) =>
   `Last Pin streak: ${count} ${count === 1 ? 'day' : 'days'}`;
 
 async function withStreak(p: Platform, view: VaultView): Promise<VaultView> {
+  view.theme = await p.theme().catch(() => 'shapes' as const);
   const user = view.you.name;
   if (!user) return view;
   const [s, opt] = await Promise.all([

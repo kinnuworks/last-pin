@@ -11,7 +11,8 @@ import {
   shareGrid,
 } from '../shared/engine';
 import { inHarness, mayPostAsUser, toast } from './bridge';
-import { Code, Pegs, Pin, SYMBOLS, feedbackWords } from './ui/pins';
+import { Code, Pegs, Pin, feedbackWords } from './ui/pins';
+import { setPinTheme, symbolName } from './ui/pins';
 import { prettyDay, untilTomorrow, useVault } from './useVault';
 
 const params = new URLSearchParams(location.search);
@@ -203,7 +204,7 @@ function Composer({
                 ? 'border-amber-500'
                 : 'border-stone-300 dark:border-stone-600')
             }
-            aria-label={`pin ${i + 1}${s !== null ? `: ${SYMBOLS[s]!.name}` : ', empty'}`}
+            aria-label={`pin ${i + 1}${s !== null ? `: ${symbolName(s)}` : ', empty'}`}
             data-testid={`slot-${i}`}
           >
             <Pin s={s} size={28} />
@@ -226,7 +227,7 @@ function Composer({
             key={s}
             onClick={() => place(s)}
             className="w-11 h-11 rounded-lg grid place-items-center bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600"
-            aria-label={SYMBOLS[s]!.name}
+            aria-label={symbolName(s)}
             data-testid={`sym-${s}`}
           >
             <Pin s={s} size={26} />
@@ -488,6 +489,7 @@ export const App = () => {
     );
   }
   const v = load.view;
+  setPinTheme(v.theme);
   const allOpen = v.current >= v.locks.length;
   const shownIndex = picked ?? Math.min(v.current, v.locks.length - 1);
   const lock = v.locks[shownIndex]!;

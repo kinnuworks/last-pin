@@ -140,6 +140,16 @@ test("yesterday's vault shows every code and the opener", async ({ page }) => {
   });
 });
 
+test('a moderator can switch the pins to another symbol set', async ({
+  page,
+}) => {
+  await reset(page, 'mid');
+  await page.goto('/game.html?theme=food');
+  await expect(page.getByTestId('sym-0')).toHaveAccessibleName('apple');
+  await expect(page.getByTestId('wall')).toContainText('🍋');
+  await page.screenshot({ path: `${SHOTS}/game-theme-food.png` });
+});
+
 for (const state of [
   'fresh',
   'mid',

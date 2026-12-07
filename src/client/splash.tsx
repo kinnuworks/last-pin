@@ -6,6 +6,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expand } from './bridge';
 import { Code, Pegs } from './ui/pins';
+import { setPinTheme } from './ui/pins';
 import { prettyDay, untilTomorrow, useVault } from './useVault';
 
 export const Splash = () => {
@@ -23,6 +24,7 @@ export const Splash = () => {
   }
 
   const v = load.view;
+  setPinTheme(v.theme);
   const allOpen = v.current >= v.locks.length;
   const lock = v.locks[Math.min(v.current, v.locks.length - 1)]!;
   const recent = lock.wall.slice(-3);

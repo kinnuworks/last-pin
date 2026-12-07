@@ -1,8 +1,8 @@
 // The game's Platform on Reddit: Devvit's Redis, Reddit API and realtime.
-import { context, reddit, realtime, redis } from '@devvit/web/server';
+import { context, reddit, realtime, redis, settings } from '@devvit/web/server';
 import type { Platform } from '../routes/game.ts';
 import { dayPostKey, postKey } from '../routes/game.ts';
-import { channelFor } from '../../shared/api.ts';
+import { THEMES, type Theme, channelFor } from '../../shared/api.ts';
 import { readView } from '../game/vault.ts';
 import { pinnedText, vaultTitle } from '../game/pinned.ts';
 import type { RedisLike } from '../store/types.ts';
@@ -86,6 +86,13 @@ export const devvitPlatform: Platform = {
   postVault,
   refreshPinned,
   replyAsUser,
+  theme: async () => {
+    const v = await settings.get<string | string[]>('pinSymbols');
+    const t = Array.isArray(v) ? v[0] : v;
+    return (THEMES as readonly string[]).includes(t ?? '')
+      ? (t as Theme)
+      : 'shapes';
+  },
   setFlair: async (user, text) => {
     const subredditName = context.subredditName;
     if (!subredditName) throw new Error('no subreddit in context');
