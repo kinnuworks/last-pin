@@ -207,3 +207,23 @@ test('a deep day: deeper locks keep coming and the feed card still fits a phone'
   expect(overflow).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `${SHOTS}/card-deep-fit.png` });
 });
+
+test('the opener leaves a note: their own reply, linked from the lock and the pinned comment', async ({
+  page,
+}) => {
+  await reset(page, 'nearly');
+  await page.goto('/game.html');
+  const { code } = await (await page.request.get('/harness/secret')).json();
+  await enter(page, code);
+  await page.getByTestId('submit').click();
+  await expect(page.getByTestId('banner')).toContainText('You set the last pin');
+  await page.getByTestId('lock-0').click();
+  await page.getByLabel('your note on this lock').fill('the orange circle was the key');
+  await page.getByTestId('post-note').click();
+  await expect(page.getByTestId('read-note')).toContainText('Your note');
+  await page.screenshot({ path: `${SHOTS}/note-posted.png` });
+  const replies = await (await page.request.get('/harness/replies')).json();
+  expect(JSON.stringify(replies)).toContain('the orange circle was the key');
+  const pinned = await (await page.request.get('/harness/pinned')).text();
+  expect(pinned).toContain('Their note');
+});

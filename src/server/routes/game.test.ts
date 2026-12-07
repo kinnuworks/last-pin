@@ -10,9 +10,14 @@ function setup(
   flair: Record<string, string> = {}
 ) {
   const redis = new MemoryRedis();
-  const calls = { broadcast: 0, setFlair: [] as [string, string | null][] };
+  const calls = {
+    broadcast: 0,
+    setFlair: [] as [string, string | null][],
+    replies: [] as string[],
+  };
   const flairs = new Map(Object.entries(flair));
   let who = user;
+  let created: number | null = Date.parse('2020-01-01T00:00:00Z');
   const p: Platform = {
     redis,
     now: () => Date.parse('2026-12-07T10:00:00Z'),
@@ -20,7 +25,10 @@ function setup(
     postId: () => undefined,
     postVault: async () => 't3_x',
     refreshPinned: async () => {},
-    replyAsUser: async () => 'url',
+    replyAsUser: async (_day, text) => {
+      calls.replies.push(text);
+      return `https://reddit.example/c/${calls.replies.length}`;
+    },
     broadcast: async () => {
       calls.broadcast++;
     },
@@ -32,6 +40,7 @@ function setup(
     currentFlair: async (u) => flairs.get(u) ?? '',
     isModerator: async () => false,
     theme: async () => 'shapes',
+    accountCreated: async () => created,
   };
   const app = gameRoutes(p);
   const post = (path: string, body: unknown) =>
@@ -47,6 +56,7 @@ function setup(
     post,
     flairs,
     as: (u: string | null) => (who = u),
+    bornAt: (t: number | null) => (created = t),
   };
 }
 
@@ -113,4 +123,108 @@ test('?day= accepts only real past or present days', async () => {
       dayOf(Date.parse('2026-12-07T10:00:00Z'))
     );
   }
+});
+
+test('an account younger than two days can watch but not guess, and spends nothing', async () => {
+  const { post, redis, bornAt, app } = setup('newbie');
+  await app.request('/state');
+  bornAt(Date.parse('2026-12-06T12:00:00Z')); // 22 hours old
+  const guess = await wrongGuess(redis);
+  const r = await post('/guess', {
+    day: DAY,
+    lock: 0,
+    guess,
+    reqId: 'young-request-1',
+  });
+  assert.equal(r.status, 403);
+  assert.equal(((await r.json()) as { status: string }).status, 'young');
+  assert.equal(await redis.hGet(`v:${DAY}:used`, 'newbie'), undefined);
+  bornAt(Date.parse('2026-12-05T09:00:00Z')); // two days and an hour
+  const ok = await post('/guess', {
+    day: DAY,
+    lock: 0,
+    guess,
+    reqId: 'young-request-2',
+  });
+  assert.equal(((await ok.json()) as { status: string }).status, 'accepted');
+  bornAt(null); // Reddit didn't say: let them play rather than lock everyone out
+  const unknown = await post('/guess', {
+    day: DAY,
+    lock: 0,
+    guess,
+    reqId: 'young-request-3',
+  });
+  assert.equal(
+    ((await unknown.json()) as { status: string }).status,
+    'accepted'
+  );
+});
+
+test("the sub's top openers count each lock a player opened, best first", async () => {
+  const { app, post, redis, as } = setup('alice');
+  await app.request('/state');
+  const open = async (u: string, reqId: string) => {
+    as(u);
+    const v = (await loadVault(redis, DAY))!;
+    const r = await post('/guess', {
+      day: DAY,
+      lock: v.cur,
+      guess: v.locks[v.cur]!.code,
+      reqId,
+    });
+    assert.equal(((await r.json()) as { opened: boolean }).opened, true);
+  };
+  await open('alice', 'open-request-1');
+  await open('bob', 'open-request-2');
+  await open('bob', 'open-request-3');
+  const s = (await (await app.request('/state')).json()) as {
+    view: { openers: { user: string; locks: number }[] };
+  };
+  assert.deepEqual(s.view.openers, [
+    { user: 'bob', locks: 2 },
+    { user: 'alice', locks: 1 },
+  ]);
+});
+
+test("only a lock's opener can leave one note on it, posted as their own reply", async () => {
+  const { app, post, redis, as, calls } = setup('alice');
+  await app.request('/state');
+  const v = (await loadVault(redis, DAY))!;
+  await post('/guess', {
+    day: DAY,
+    lock: 0,
+    guess: v.locks[0]!.code,
+    reqId: 'note-open-1',
+  });
+  as('bob');
+  const notMine = await post('/note', { day: DAY, lock: 0, text: 'mine now' });
+  assert.equal(notMine.status, 403);
+  as('alice');
+  const long = await post('/note', {
+    day: DAY,
+    lock: 0,
+    text: 'x'.repeat(141),
+  });
+  assert.equal(long.status, 400);
+  const ok = (await (
+    await post('/note', {
+      day: DAY,
+      lock: 0,
+      text: '  the triangle\nwas a lie  ',
+    })
+  ).json()) as { status: string; url: string };
+  assert.equal(ok.status, 'ok');
+  assert.equal(calls.replies.length, 1);
+  assert.match(calls.replies[0]!, /the triangle was a lie/);
+  const again = (await (
+    await post('/note', { day: DAY, lock: 0, text: 'second try' })
+  ).json()) as { status: string; url: string };
+  assert.equal(again.status, 'ok');
+  assert.equal(again.url, ok.url);
+  assert.equal(calls.replies.length, 1);
+  const s = (await (await app.request('/state')).json()) as {
+    view: { locks: { note?: string }[] };
+  };
+  assert.equal(s.view.locks[0]!.note, ok.url);
+  assert.equal(s.view.locks[1]!.note, undefined);
 });
