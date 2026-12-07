@@ -14,6 +14,8 @@ const prettyDay = (day: string) =>
 export const md = (name: string | undefined) =>
   (name ?? '').replace(/[_*~^`\\[\]>#|]/g, (ch) => `\\${ch}`);
 
+const guesses = (n: number) => `${n} ${n === 1 ? 'guess' : 'guesses'}`;
+
 export function vaultTitle(day: string): string {
   return `Last Pin, ${prettyDay(day)}: crack today's lock together`;
 }
@@ -32,11 +34,11 @@ export function pinnedText(view: VaultView): string {
         .map((m) => `${md(m.user)} ${m.bits.toFixed(1)}`)
         .join(', ');
       lines.push(
-        `- ${label}: **opened by ${md(l.opener)}** after ${l.wallCount} guesses.${crew ? ` Crew who narrowed it (bits): ${crew}.` : ' Opened solo.'}${l.note ? ` [Their note](${l.note}).` : ''}`
+        `- ${label}: **opened by ${md(l.opener)}** after ${guesses(l.wallCount)}.${crew ? ` Crew who narrowed it (bits): ${crew}.` : ' Opened solo.'}${l.note ? ` [Their note](${l.note}).` : ''}`
       );
     } else if (l.status === 'current') {
       lines.push(
-        `- ${label}: ${l.codesLeft} of ${l.size} codes still possible after ${l.wallCount} guesses.`
+        `- ${label}: ${l.codesLeft} of ${l.size} codes still possible after ${guesses(l.wallCount)}.`
       );
     } else if (l.status === 'unopened') {
       lines.push(
