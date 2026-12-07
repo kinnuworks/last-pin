@@ -61,6 +61,11 @@ Data: 2,000 seeded locks (seed 20261208); 821 were skipped because the wall had 
 Result: 1.277 own guesses (95% interval 1.249 to 1.307). The whole crew used 5.277 guesses (5.249 to 5.307), more than one expert alone; the wall spreads the work, it does not shrink it.
 Rerun: `./evidence/rerun.sh`. Limits: the simulated players always pick a code that fits every clue; real players guess worse.
 
+Two secondary checks from the same engine, with the same label (Estimate, not an observed result, not real users). Both rerun with `./evidence/rerun.sh`.
+
+- A player alone, always picking a code that fits every clue so far, opens lock 1 in 3.39 guesses on average (95% interval 3.35 to 3.42; worst case 6) and opened it within the 10-guess allowance in all 2,000 seeded locks. So even the smallest subreddit can open a lock every day.
+- Locks opened per day by subreddit size (200 seeded days per cell). With 5 players making 2 guesses each, at least one lock opened every day. With 100 players making 5 guesses each, 50 to 67 locks opened on average, which is why the chain keeps adding deeper locks. Limits: simulated players either all read the wall or half guess at random, and every player makes a fixed number of guesses; a single player making only 2 guesses opened nothing on 84% of days.
+
 Break test: the moderator menu's self-test fires 10 rounds of 20 to 50 simultaneous guesses at a throwaway lock, plus one player sending more than their allowance at once, and checks for a second opening, an allowance breach or a code in any response. It passes on the in-memory store; the run on Reddit's own Redis is still to come.
 
 ## What doesn't work yet
