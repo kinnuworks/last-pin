@@ -2,7 +2,7 @@
 
 Crack today's lock together. Last Pin is a daily code-breaking vault that lives inside a Reddit post, and everyone in the subreddit guesses on the same lock.
 
-Every guess and its feedback goes up on a shared wall, and a counter shows how many codes are still possible for everyone. Whoever enters the last code that fits opens the lock, and the players whose guesses narrowed it are credited by name in the pinned comment. Then the next, deeper lock opens.
+Each guess gets back how many pins hold the right symbol in the right place and how many hold a right symbol in the wrong place. It goes up on a shared wall, and a counter shows how many codes still fit every clue on it. Whoever enters the last code that fits opens the lock, and the players whose guesses narrowed it are credited by name in the pinned comment. Then the day's next lock opens, with more pins or more symbols: a day's vault holds several locks, from 3 pins of 4 symbols (64 codes) up to 5 pins of 6 (7,776).
 
 It is built on Reddit's Developer Platform (Devvit Web) because the game needs one shared state per subreddit that every reader sees in the feed: Redis transactions keep a single opener when many people guess at once, realtime pushes each new guess to open posts, and the pinned comment, share replies and streak flair all use Reddit's own API.
 
@@ -12,7 +12,7 @@ Live post: (coming with the first upload to the test subreddit)
 
 On Reddit: open today's Last Pin post, tap "Try the lock", pick a symbol for each pin and tap "Try this code". The counter drops for everyone.
 
-On your own machine, with the same server code on an in-memory store:
+On your own machine: a local stand-in for Reddit that runs the same server code on an in-memory store, with test players named test_*.
 
 ```bash
 npm install
@@ -20,7 +20,7 @@ npm run build
 npm run harness
 ```
 
-Then open http://localhost:5178/game.html?state=nearly. One code is left; the wall's clues point to it, and entering it opens the lock.
+Then open http://localhost:5178/game.html?state=nearly. One code is left; the wall's clues point to it, and entering it opens the lock. Other states: `?state=fresh`, `opened`, `yesterday`, `deep`.
 
 ## How a day works
 
