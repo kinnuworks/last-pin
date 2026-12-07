@@ -160,6 +160,7 @@ for (const state of [
   'opened',
   'out',
   'allopen',
+  'deep',
   'yesterday',
   'loading',
   'error',
@@ -185,3 +186,24 @@ for (const state of [
     expect(errors).toEqual([]);
   });
 }
+
+test('a deep day: deeper locks keep coming and the feed card still fits a phone', async ({
+  page,
+}) => {
+  await reset(page, 'deep');
+  const state = await (await page.request.get('/api/state')).json();
+  expect(state.view.current).toBe(6);
+  expect(state.view.locks[6].spec).toEqual({ pins: 6, symbols: 6 });
+  await page.setViewportSize({ width: 375, height: 320 });
+  await page.goto('/splash.html');
+  const chips = page.getByLabel("today's locks");
+  await expect(chips).toContainText('Locks 1–6');
+  await expect(chips).toContainText('Lock 7');
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `${SHOTS}/card-deep-fit.png` });
+});

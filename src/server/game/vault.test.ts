@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { MemoryRedis } from '../store/memory.ts';
 import {
   CHAIN,
+  deeperSpec,
   DAILY_GUESSES,
   type Code,
   allCodes,
@@ -333,4 +334,34 @@ test('the view counts players and your own credit', async () => {
   assert.equal(view.players, 2);
   assert.equal(view.you.used, 1);
   assert.ok(view.you.bits >= 0);
+});
+
+test('a busy sub never runs out: opening the last lock adds a deeper one', async () => {
+  const { redis } = await fresh(5);
+  for (let i = 0; i < CHAIN.length + 2; i++) {
+    const v = (await loadVault(redis, DAY))!;
+    assert.equal(v.cur, i);
+    assert.ok(v.locks.length > i, `lock ${i + 1} exists`);
+    const r = await submitGuess(redis, {
+      day: DAY,
+      user: `opener${i}`,
+      lock: i,
+      guess: v.locks[i]!.code,
+      reqId: rid(),
+      now: NOW,
+    });
+    assert.equal(r.status, 'accepted');
+    assert.equal((r as { opened: boolean }).opened, true);
+  }
+  const v = (await loadVault(redis, DAY))!;
+  assert.equal(v.locks.length, CHAIN.length + 3);
+  assert.equal(v.walls.length, v.locks.length);
+  for (const L of v.locks.slice(CHAIN.length)) {
+    assert.deepEqual(L.spec, deeperSpec());
+    assert.equal(L.code.length, L.spec.pins);
+  }
+  // The newest lock's code is still secret.
+  const view = buildView(v, 'someone', {}, NOW);
+  assert.equal(view.locks[v.cur]!.code, undefined);
+  assert.equal(view.current, CHAIN.length + 2);
 });
