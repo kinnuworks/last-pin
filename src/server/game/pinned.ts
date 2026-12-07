@@ -20,7 +20,7 @@ export function vaultTitle(day: string): string {
 
 export function pinnedText(view: VaultView): string {
   const lines = [
-    `**Last Pin, ${prettyDay(view.day)}.** One vault, four locks, the whole sub guessing on the same wall.`,
+    `**Last Pin, ${prettyDay(view.day)}.** One vault, the whole sub guessing on the same wall, and each lock that opens makes way for a harder one.`,
     '',
   ];
   for (const l of view.locks) {
@@ -32,7 +32,7 @@ export function pinnedText(view: VaultView): string {
         .map((m) => `${md(m.user)} ${m.bits.toFixed(1)}`)
         .join(', ');
       lines.push(
-        `- ${label}: **opened by ${md(l.opener)}** after ${l.wallCount} guesses.${crew ? ` Crew who narrowed it (bits): ${crew}.` : ' Opened solo.'}`
+        `- ${label}: **opened by ${md(l.opener)}** after ${l.wallCount} guesses.${crew ? ` Crew who narrowed it (bits): ${crew}.` : ' Opened solo.'}${l.note ? ` [Their note](${l.note}).` : ''}`
       );
     } else if (l.status === 'current') {
       lines.push(

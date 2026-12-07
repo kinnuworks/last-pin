@@ -10,7 +10,7 @@ import {
   matches,
   shareGrid,
 } from '../shared/engine';
-import { inHarness, mayPostAsUser, toast } from './bridge';
+import { inHarness, mayPostAsUser, openLink, toast } from './bridge';
 import { Code, Pegs, Pin, feedbackWords } from './ui/pins';
 import { setPinTheme, symbolName } from './ui/pins';
 import { prettyDay, untilTomorrow, useVault } from './useVault';
@@ -310,6 +310,12 @@ function EndCard({
             {prettyDay(v.record.day)}).
           </li>
         )}
+        {v.openers && v.openers.length > 0 && (
+          <li data-testid="openers">
+            Most locks opened here:{' '}
+            {v.openers.map((o) => `${o.user} (${o.locks})`).join(', ')}.
+          </li>
+        )}
         {!v.final && <li>Next vault in {untilTomorrow(v.endsAt)}.</li>}
       </ul>
       {grid && (
@@ -425,12 +431,88 @@ function useReplay(lock: LockView) {
   };
 }
 
+// The player who set a lock's last pin can leave one line on it, posted as
+// their own reply under the pinned comment. Everyone else gets a link to it.
+function NoteBox({
+  day,
+  lock,
+  me,
+  final,
+}: {
+  day: string;
+  lock: LockView;
+  me: string | null;
+  final: boolean;
+}) {
+  const [text, setText] = useState('');
+  const [url, setUrl] = useState<string | null>(lock.note ?? null);
+  const [sending, setSending] = useState(false);
+  const note = url ?? lock.note;
+  if (note)
+    return (
+      <button
+        className="text-sm underline self-start"
+        onClick={() => openLink(note)}
+        data-testid="read-note"
+      >
+        {lock.opener === me ? 'Your note' : `Read ${lock.opener}'s note`} on
+        lock {lock.index + 1}
+      </button>
+    );
+  if (lock.opener !== me || final) return null;
+  return (
+    <form
+      className="flex gap-2 items-center"
+      data-testid="note-form"
+      onSubmit={(e) => e.preventDefault()}
+    >
+      <input
+        className="flex-1 min-w-0 h-10 px-3 rounded-full border border-current bg-transparent text-sm"
+        maxLength={140}
+        placeholder="Leave a note on the lock you opened"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        aria-label="your note on this lock"
+      />
+      <button
+        type="button"
+        disabled={sending || !text.trim()}
+        className="h-10 px-4 rounded-full bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-semibold disabled:opacity-50"
+        data-testid="post-note"
+        onClick={async (e) => {
+          if (!(await mayPostAsUser(e))) return;
+          setSending(true);
+          const res = await fetch('/api/note', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ day, lock: lock.index, text }),
+          });
+          const body = (await res.json()) as {
+            status: string;
+            url?: string;
+            reason?: string;
+          };
+          setSending(false);
+          if (body.status === 'ok') {
+            setUrl(body.url ?? '');
+            toast('Your note is under the pinned comment');
+          } else toast(body.reason ?? 'Could not post the note');
+        }}
+      >
+        {sending ? 'Posting…' : 'Post my note'}
+      </button>
+    </form>
+  );
+}
+
 function LockPanel({
+  day,
   lock,
   final,
   me,
   replayable,
 }: {
+  day: string;
   lock: LockView;
   final: boolean;
   me: string | null;
@@ -467,6 +549,9 @@ function LockPanel({
         </p>
       ) : null}
 
+      {!playing && lock.status === 'open' && (
+        <NoteBox day={day} lock={lock} me={me} final={final} />
+      )}
       <Wall lock={shown} me={me} />
       {replayable && lock.wall.length > 0 && (
         <button
@@ -516,7 +601,7 @@ export const App = () => {
           ).slice(0, 3) ?? [];
         setBanner({
           tone: 'open',
-          text: `You set the last pin. Lock ${lock.index + 1} is open${crew.length ? `, thanks to ${crew.map((m) => m.user).join(', ')}` : ''}.${res.view.current < res.view.locks.length ? ` Lock ${res.view.current + 1} is live for everyone.` : ''}`,
+          text: `You set the last pin. Lock ${lock.index + 1} is open${crew.length ? `, thanks to ${crew.map((m) => m.user).join(', ')}` : ''}.${res.view.current < res.view.locks.length ? ` Lock ${res.view.current + 1} is live for everyone.` : ''} Tap Lock ${lock.index + 1} to leave a note on it.`,
         });
         setPicked(null);
       } else {
@@ -540,6 +625,11 @@ export const App = () => {
       setBanner({
         tone: 'warn',
         text: 'Log in to Reddit to guess. You can still watch the wall.',
+      });
+    else if (res.status === 'young')
+      setBanner({
+        tone: 'warn',
+        text: `Reddit accounts need to be ${res.days} days old to guess here, so nobody gets extra guesses from a new account. You can still watch the wall.`,
       });
     else setBanner({ tone: 'warn', text: res.reason });
   };
@@ -608,6 +698,7 @@ export const App = () => {
 
       <LockPanel
         key={`panel-${lock.index}`}
+        day={v.day}
         lock={lock}
         final={v.final}
         me={v.you.name}

@@ -3,6 +3,7 @@
 import {
   canRunAsUser,
   connectRealtime,
+  navigateTo,
   requestExpandedMode,
   showToast,
 } from '@devvit/web/client';
@@ -17,6 +18,15 @@ export function expand(e: MouseEvent, entry: 'game') {
     return;
   }
   requestExpandedMode(e.nativeEvent, entry);
+}
+
+// Opens a Reddit link (a comment); the harness just opens it in a new tab.
+export function openLink(url: string) {
+  if (inHarness) {
+    window.open(url, '_blank');
+    return;
+  }
+  navigateTo(url);
 }
 
 export async function mayPostAsUser(e: MouseEvent): Promise<boolean> {

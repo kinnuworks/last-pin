@@ -17,6 +17,7 @@ import {
   previousDay,
   readView,
   submitGuess,
+  loadVault,
   type StoredVault,
 } from '../game/vault.ts';
 import { shareText } from '../game/pinned.ts';
@@ -43,7 +44,11 @@ export type Platform = {
   isModerator(): Promise<boolean>;
   // The subreddit's pin symbols (a moderator setting).
   theme(): Promise<Theme>;
+  // When the current user's Reddit account was created (ms), or null if Reddit doesn't say.
+  accountCreated(): Promise<number | null>;
 };
+
+export const MIN_ACCOUNT_AGE_MS = 2 * 86_400_000;
 
 export const RECORD_KEY = 'record:depth';
 const flairKey = (user: string) => `flair:optin:${user}`;
@@ -67,6 +72,12 @@ async function withStreak(p: Platform, view: VaultView): Promise<VaultView> {
   view.record = rec
     ? (JSON.parse(rec) as { locks: number; day: string })
     : null;
+  const notes = await notesFor(p.redis, view.day);
+  for (const l of view.locks) if (notes[l.index]) l.note = notes[l.index];
+  view.openers = Object.entries(await p.redis.hGetAll(OPENERS_KEY))
+    .map(([user, n]) => ({ user, locks: parseInt(n, 10) }))
+    .sort((x, y) => y.locks - x.locks || x.user.localeCompare(y.user))
+    .slice(0, 3);
   const user = view.you.name;
   if (!user) return view;
   const [s, opt] = await Promise.all([
@@ -78,6 +89,17 @@ async function withStreak(p: Platform, view: VaultView): Promise<VaultView> {
   return view;
 }
 
+export const OPENERS_KEY = 'openers';
+export const notesKey = (day: string) => `v:${day}:notes`;
+export const NOTE_MAX = 140;
+
+// Notes by lock index for a day (links to the openers' own replies).
+export async function notesFor(
+  redis: RedisLike,
+  day: string
+): Promise<Record<string, string>> {
+  return redis.hGetAll(notesKey(day));
+}
 export const postKey = (postId: string) => `post:${postId}`;
 export const dayPostKey = (day: string) => `day:${day}:post`;
 
@@ -153,6 +175,15 @@ export function gameRoutes(p: Platform) {
         400
       );
     const user = await p.user();
+    if (user) {
+      // Throwaway accounts would mean extra guesses: a new account can watch, not guess.
+      const born = await p.accountCreated().catch(() => null);
+      if (born !== null && p.now() - born < MIN_ACCOUNT_AGE_MS)
+        return c.json<GuessResponse>(
+          { status: 'young', days: MIN_ACCOUNT_AGE_MS / 86_400_000 },
+          403
+        );
+    }
     const res = await submitGuess(
       p.redis,
       {
@@ -166,6 +197,8 @@ export function gameRoutes(p: Platform) {
       undefined,
       {
         onOpened: async (v: StoredVault) => {
+          // The sub's top openers, all time.
+          await p.redis.hIncrBy(OPENERS_KEY, user!, 1);
           // The sub's depth record: most locks opened in one day.
           const rec = await p.redis.get(RECORD_KEY);
           const best = rec ? (JSON.parse(rec) as { locks: number }).locks : 0;
@@ -248,6 +281,70 @@ export function gameRoutes(p: Platform) {
   });
 
   // Opt in or out of showing the streak as flair. Opting in replaces the player's flair here.
+  // The player who set a lock's last pin can leave one note on it: their own
+  // reply under the pinned comment, so the sub's moderation applies to it.
+  api.post('/note', async (c) => {
+    const day = await dayForPost(p);
+    const user = await p.user();
+    if (!user) return c.json({ status: 'signin' }, 401);
+    let body: { day?: string; lock?: number; text?: string };
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ status: 'invalid', reason: 'bad body' }, 400);
+    }
+    if (body.day !== day)
+      return c.json(
+        { status: 'invalid', reason: 'this post is for another day' },
+        400
+      );
+    const lock = Number(body.lock);
+    const v = await loadVault(p.redis, day);
+    const L = v && Number.isInteger(lock) ? v.locks[lock] : undefined;
+    if (!L || L.opener !== user)
+      return c.json(
+        {
+          status: 'invalid',
+          reason: 'only the player who opened this lock can leave its note',
+        },
+        403
+      );
+    const text = String(body.text ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!text || text.length > NOTE_MAX)
+      return c.json(
+        { status: 'invalid', reason: `a note is 1 to ${NOTE_MAX} characters` },
+        400
+      );
+    const nk = `note:${day}:${lock}`;
+    if (!(await p.redis.set(nk, 'pending', { nx: true }))) {
+      const url = await p.redis.hGet(notesKey(day), String(lock));
+      return c.json({ status: 'ok', url, again: true });
+    }
+    try {
+      const url = await p.replyAsUser(
+        day,
+        `Note on lock ${lock + 1}, from the one who set its last pin: ${text}`
+      );
+      await p.redis.hSet(notesKey(day), { [String(lock)]: url ?? '' });
+      await p
+        .refreshPinned(day)
+        .catch((e) => console.error('refreshPinned failed', e));
+      return c.json({ status: 'ok', url });
+    } catch (e) {
+      await p.redis.del(nk);
+      console.error('note reply failed', e);
+      return c.json(
+        {
+          status: 'invalid',
+          reason: 'Reddit did not take the reply; try again',
+        },
+        502
+      );
+    }
+  });
+
   api.post('/flair', async (c) => {
     const user = await p.user();
     if (!user) return c.json({ status: 'signin' }, 401);

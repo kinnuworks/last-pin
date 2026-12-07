@@ -1,7 +1,7 @@
 // The game's Platform on Reddit: Devvit's Redis, Reddit API and realtime.
 import { context, reddit, realtime, redis, settings } from '@devvit/web/server';
 import type { Platform } from '../routes/game.ts';
-import { dayPostKey, postKey } from '../routes/game.ts';
+import { dayPostKey, notesFor, postKey } from '../routes/game.ts';
 import { THEMES, type Theme, channelFor } from '../../shared/api.ts';
 import { readView } from '../game/vault.ts';
 import { pinnedText, vaultTitle } from '../game/pinned.ts';
@@ -61,6 +61,8 @@ async function refreshPinned(day: string): Promise<void> {
     Date.now()
   );
   if (!id || !view) return;
+  const notes = await notesFor(redis as unknown as RedisLike, day);
+  for (const l of view.locks) if (notes[l.index]) l.note = notes[l.index];
   const comment = await reddit.getCommentById(id as `t1_${string}`);
   await comment.edit({ text: pinnedText(view) });
 }
@@ -102,6 +104,10 @@ export const devvitPlatform: Platform = {
       res.users.find((u) => u.user?.toLowerCase() === user.toLowerCase())
         ?.flairText ?? ''
     );
+  },
+  accountCreated: async () => {
+    const me = await reddit.getCurrentUser();
+    return me ? me.createdAt.getTime() : null;
   },
   isModerator: async () => {
     const subredditName = context.subredditName;

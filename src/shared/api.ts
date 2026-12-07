@@ -26,6 +26,8 @@ export type LockView = {
   openedAt?: number;
   code?: Code;
   crew?: CrewMember[];
+  // Link to the opener's note: their own reply under the pinned comment.
+  note?: string;
 };
 
 export type YouView = {
@@ -60,6 +62,8 @@ export type VaultView = {
   theme?: Theme;
   // The most locks this subreddit has opened in one day, and when.
   record?: { locks: number; day: string } | null;
+  // The sub's top three openers, all time (most locks opened).
+  openers?: { user: string; locks: number }[];
 };
 
 export type GuessResponse =
@@ -77,6 +81,7 @@ export type GuessResponse =
   | { status: 'out'; view: VaultView }
   | { status: 'closed'; view: VaultView }
   | { status: 'signin' }
+  | { status: 'young'; days: number }
   | { status: 'invalid'; reason: string };
 
 export type StateResponse =

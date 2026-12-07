@@ -12,6 +12,7 @@ import { MemoryRedis } from '../server/store/memory.ts';
 import {
   dayPostKey,
   gameRoutes,
+  notesFor,
   postKey,
   type Platform,
 } from '../server/routes/game.ts';
@@ -81,12 +82,20 @@ const platform: Platform = {
   },
   refreshPinned: async (day) => {
     const view = await readView(redis, day, null, Date.now());
-    if (view) pinned.set(day, pinnedText(view));
+    if (!view) return;
+    const notes = await notesFor(redis, day);
+    for (const l of view.locks) if (notes[l.index]) l.note = notes[l.index];
+    pinned.set(day, pinnedText(view));
   },
   replyAsUser: async (day, text) => {
     replies.push({ day, user: als.getStore()?.user ?? null, text });
     return `http://localhost:${PORT}/harness/replies#${replies.length}`;
   },
+  // test_newbie stands for an account made today; every other test player is old.
+  accountCreated: async () =>
+    als.getStore()?.user === 'test_newbie'
+      ? Date.now() - 3_600_000
+      : Date.parse('2020-01-01'),
   theme: async () => {
     const t = als.getStore()?.theme;
     return (THEMES as readonly string[]).includes(t ?? '')

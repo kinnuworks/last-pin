@@ -28,6 +28,9 @@ Then open http://localhost:5178/game.html?state=nearly. One code is left; the wa
 - A guess gets back how many pins are the right symbol in the right place (filled dot) and how many are the right symbol in the wrong place (ring). The server scores every guess; codes leave the server only when a lock opens or the day ends.
 - Each player has 10 guesses a day across the whole vault.
 - After each guess the wall shows how many codes still fit every clue so far. When it reaches 1, the next player to enter it opens the lock.
+- Whoever sets a lock's last pin can leave a one-line note on it (up to 140 characters). It is posted as their own reply under the pinned comment, so the subreddit's moderation applies, and the lock and the pinned comment link to it.
+- The end card lists the three players who have opened the most locks in the subreddit.
+- Reddit accounts younger than two days can watch but not guess, so a new account can't be used for extra guesses.
 - Crew credit is the information each guess removed, in bits. All the credits on a lock add up to the total narrowing the crew did.
 - The vault closes at midnight UTC. Yesterday's vault shows every code, who opened each lock, and can play its wall back guess by guess.
 - Streaks count days in a row, and one missed day a week is forgiven. Players can choose to show their streak as their flair in the subreddit; Last Pin only does this for players who have no flair there, so it never replaces a moderator's or the player's own flair.
