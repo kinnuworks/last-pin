@@ -59,4 +59,4 @@ Then one card per claim:
 Then a short limits paragraph, in numbers: zero real users, the interval, the data's years, and the next real test, with the metric and threshold that would change the conclusion.
 
 ## Changes after the first run
-<None yet. Each change: the date, what changed, and why.>
+- 07 Dec 2026, before the first run (no result existed yet): a trial where one of the m wall guesses already opens the lock is skipped and counted, because the arriving player only ever walks up to a closed lock. The number skipped is reported next to each result. The skipped trials still use up their draws from the seeded generator, so the seeds above stay meaningful.
