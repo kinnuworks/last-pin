@@ -397,3 +397,16 @@ test("your counter path on each lock is in the view: the codes left just before 
   assert.deepEqual(view.you.path[0], [64, a.status === 'accepted' ? a.left : -1, 1]);
   assert.deepEqual(view.you.path[1], []);
 });
+
+test('a code already on the lock\'s wall is refused and costs nothing', async () => {
+  const { redis, v } = await fresh();
+  const L = v.locks[0]!;
+  const miss = allCodes(L.spec).find((c) => c.join() !== L.code.join())!;
+  const a = await submitGuess(redis, { day: DAY, user: 'amy', lock: 0, guess: miss, reqId: rid(), now: NOW });
+  assert.equal(a.status, 'accepted');
+  const again = await submitGuess(redis, { day: DAY, user: 'raj', lock: 0, guess: miss, reqId: rid(), now: NOW });
+  assert.equal(again.status, 'repeat');
+  const view = (await readView(redis, DAY, 'raj', NOW))!;
+  assert.equal(view.you.used, 0);
+  assert.equal(view.locks[0]!.wallCount, 1);
+});
