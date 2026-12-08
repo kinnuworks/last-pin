@@ -38,8 +38,9 @@ export function advance(s: Streak, day: string): Streak {
   const y = previousDay(day);
   let next: Streak;
   if (s.last === y) next = { ...s, count: s.count + 1, last: day };
-  else if (s.last === previousDay(y) && s.forgivenWeek !== isoWeek(day))
-    next = { ...s, count: s.count + 1, last: day, forgivenWeek: isoWeek(day) };
+  // The one missed day is yesterday: it counts against yesterday's week.
+  else if (s.last === previousDay(y) && s.forgivenWeek !== isoWeek(y))
+    next = { ...s, count: s.count + 1, last: day, forgivenWeek: isoWeek(y) };
   else next = { ...s, count: 1, last: day };
   next.best = Math.max(next.best, next.count);
   return next;
@@ -50,7 +51,7 @@ export function current(s: Streak, today: string): number {
   if (!s.last) return 0;
   const y = previousDay(today);
   if (s.last === today || s.last === y) return s.count;
-  if (s.last === previousDay(y) && s.forgivenWeek !== isoWeek(today))
+  if (s.last === previousDay(y) && s.forgivenWeek !== isoWeek(y))
     return s.count;
   return 0;
 }
