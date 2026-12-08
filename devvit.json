@@ -6,7 +6,12 @@
     "entrypoints": {
       "default": {
         "inline": true,
-        "entry": "splash.html"
+        "entry": "splash.html",
+        "styles": {
+          "backgroundColor": "#F5F5F7FF",
+          "backgroundColorDark": "#F5F5F7FF",
+          "height": 320
+        }
       },
       "game": {
         "entry": "game.html"
