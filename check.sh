@@ -17,9 +17,11 @@ run lint npm run -s lint
 run build ./heavy.sh npx vite build
 # Demo path in a real browser on the local harness (real routes, in-memory Redis).
 # Stops any harness it started; the last-pin test records the rough-cut video.
-pkill -f "src/harness/server.ts" 2>/dev/null || true
+# Only the harness on this check's own port: other sessions' harnesses (design previews, bug checks) keep running.
+stop_harness() { lsof -ti tcp:5178 -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true; }
+stop_harness
 run e2e npx playwright test
-pkill -f "src/harness/server.ts" 2>/dev/null || true
+stop_harness
 latest=$(ls -t .kit/shots/pw/*last-pin*/video.webm 2>/dev/null | head -n 1 || true)
 if [ -n "$latest" ]; then cp "$latest" .kit/shots/rough-cut.webm; echo "ok: rough cut .kit/shots/rough-cut.webm"; fi
 
