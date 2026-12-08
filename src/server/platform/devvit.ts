@@ -48,7 +48,7 @@ async function postVault(day: string): Promise<string | undefined> {
   }
   // Today's vault sits at the top of the sub; yesterday's (ours only) comes down.
   await post
-    .sticky(1)
+    .sticky()
     .catch((e) => console.error('LASTPIN could not sticky the vault', e));
   await post
     .setSuggestedCommentSort('NEW')

@@ -28,7 +28,7 @@ import type { RedisLike } from '../store/types.ts';
 export const WALL_LIMIT = 40;
 export const CREW_LIMIT = 10;
 const DAY_MS = 86_400_000;
-const KEEP_SECONDS = 60 * 86_400;
+export const KEEP_SECONDS = 60 * 86_400;
 const MAX_ATTEMPTS = 60;
 
 type StoredLock = {
@@ -254,6 +254,9 @@ export async function readView(
   return v ? buildView(v, user, used, now, wallLimit) : undefined;
 }
 
+// So many guesses landed at once that this one lost every retry. The route answers 'try again'.
+export class GaveUp extends Error {}
+
 export type GuessStats = { attempts: number; conflicts: number };
 
 export type GuessHooks = {
@@ -388,5 +391,5 @@ export async function submitGuess(
       setTimeout(r, 2 + Math.random() * 10 * Math.min(attempt, 6))
     );
   }
-  throw new Error(`guess ${reqId} gave up after ${MAX_ATTEMPTS} attempts`);
+  throw new GaveUp(`guess ${reqId} gave up after ${MAX_ATTEMPTS} attempts`);
 }

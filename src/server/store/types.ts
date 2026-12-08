@@ -21,6 +21,7 @@ export interface RedisLike {
   expire(key: string, seconds: number): Promise<unknown>;
   hGet(key: string, field: string): Promise<string | undefined>;
   hGetAll(key: string): Promise<Record<string, string>>;
+  hLen(key: string): Promise<number>;
   hSet(key: string, fieldValues: Record<string, string>): Promise<number>;
   hIncrBy(key: string, field: string, value: number): Promise<number>;
   hDel(key: string, fields: string[]): Promise<number>;

@@ -1,6 +1,7 @@
 // Game API. The same routes run on Reddit (devvit platform) and in the local
 // harness (memory platform); only the Platform passed in differs.
 import { Hono } from 'hono';
+import { noteReply } from '../../shared/api.ts';
 import type {
   GuessRequest,
   Theme,
@@ -18,6 +19,9 @@ import {
   readView,
   submitGuess,
   loadVault,
+  dayEnd,
+  GaveUp,
+  KEEP_SECONDS,
   type StoredVault,
 } from '../game/vault.ts';
 import { shareText } from '../game/pinned.ts';
@@ -84,8 +88,9 @@ export const YOUNG_GATE_PLAYERS = 25;
 // Whether the current user is too new to guess on this day (only once the day is busy).
 async function tooYoung(p: Platform, day: string, user: string | null) {
   if (!user) return false;
-  const players = Object.keys(await p.redis.hGetAll(keys(day).used));
-  if (players.length < YOUNG_GATE_PLAYERS || players.includes(user)) return false;
+  const used = keys(day).used;
+  if ((await p.redis.hLen(used)) < YOUNG_GATE_PLAYERS) return false;
+  if ((await p.redis.hGet(used, user)) !== undefined) return false;
   const born = await p.accountCreated().catch(() => null);
   return born !== null && p.now() - born < MIN_ACCOUNT_AGE_MS;
 }
@@ -234,33 +239,47 @@ export function gameRoutes(p: Platform) {
         { status: 'young', days: MIN_ACCOUNT_AGE_MS / 86_400_000 },
         403
       );
-    const res = await submitGuess(
-      p.redis,
-      {
-        day,
-        user,
-        lock: Number(body.lock),
-        guess: body.guess,
-        reqId: String(body.reqId ?? ''),
-        now: p.now(),
-      },
-      undefined,
-      {
-        onOpened: async (v: StoredVault) => {
-          // The sub's top openers, all time.
-          await p.redis.hIncrBy(OPENERS_KEY, user!, 1);
-          // The sub's depth record: most locks opened in one day.
-          const rec = await p.redis.get(RECORD_KEY);
-          const best = rec ? (JSON.parse(rec) as { locks: number }).locks : 0;
-          if (v.cur > best)
-            await p.redis.set(
-              RECORD_KEY,
-              JSON.stringify({ locks: v.cur, day })
-            );
-          await p.refreshPinned(day);
+    let res: GuessResponse;
+    try {
+      res = await submitGuess(
+        p.redis,
+        {
+          day,
+          user,
+          lock: Number(body.lock),
+          guess: body.guess,
+          reqId: String(body.reqId ?? ''),
+          now: p.now(),
         },
-      }
-    );
+        undefined,
+        {
+          onOpened: async (v: StoredVault) => {
+            // The sub's top openers, all time.
+            await p.redis.hIncrBy(OPENERS_KEY, user!, 1);
+            // The sub's depth record: most locks opened in one day.
+            const rec = await p.redis.get(RECORD_KEY);
+            const best = rec ? (JSON.parse(rec) as { locks: number }).locks : 0;
+            if (v.cur > best)
+              await p.redis.set(
+                RECORD_KEY,
+                JSON.stringify({ locks: v.cur, day })
+              );
+            await p.refreshPinned(day);
+          },
+        }
+      );
+    } catch (e) {
+      if (!(e instanceof GaveUp)) throw e;
+      console.error('LASTPIN busy:', e.message);
+      return c.json<GuessResponse>(
+        {
+          status: 'invalid',
+          reason:
+            'So many guesses landed at once that yours did not. Try again.',
+        },
+        503
+      );
+    }
     // A replayed request id gets its old answer and nothing else: no flair call, no broadcast.
     const fresh = res.status === 'accepted' && !res.replayed;
     if (fresh && user) {
@@ -319,6 +338,7 @@ export function gameRoutes(p: Platform) {
     try {
       const url = await p.replyAsUser(day, text);
       await p.redis.set(sk, url ?? 'posted');
+      await p.redis.expire(sk, KEEP_SECONDS);
       return c.json({ status: 'ok', url, text });
     } catch (e) {
       await p.redis.del(sk);
@@ -348,6 +368,11 @@ export function gameRoutes(p: Platform) {
         { status: 'invalid', reason: 'this post is for another day' },
         400
       );
+    if (p.now() >= dayEnd(day))
+      return c.json(
+        { status: 'invalid', reason: 'this vault has closed' },
+        400
+      );
     const lock = Number(body.lock);
     const v = await loadVault(p.redis, day);
     const L = v && Number.isInteger(lock) ? v.locks[lock] : undefined;
@@ -373,11 +398,11 @@ export function gameRoutes(p: Platform) {
       return c.json({ status: 'ok', url, again: true });
     }
     try {
-      const url = await p.replyAsUser(
-        day,
-        `Note on lock ${lock + 1}, from the one who set its last pin: ${text}`
-      );
+      const url = await p.replyAsUser(day, noteReply(lock, text));
       await p.redis.hSet(notesKey(day), { [String(lock)]: url ?? '' });
+      await p.redis.set(nk, 'posted');
+      await p.redis.expire(nk, KEEP_SECONDS);
+      await p.redis.expire(notesKey(day), KEEP_SECONDS);
       await p
         .refreshPinned(day)
         .catch((e) => console.error('refreshPinned failed', e));

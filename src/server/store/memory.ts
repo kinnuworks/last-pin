@@ -95,6 +95,10 @@ export class MemoryRedis implements RedisLike {
     if (this.live(key)) this.expiries.set(key, Date.now() + seconds * 1000);
   }
 
+  async hLen(key: string) {
+    return this.hash(key, false)?.size ?? 0;
+  }
+
   async hGet(key: string, field: string) {
     return this.hash(key, false)?.get(field);
   }

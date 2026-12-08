@@ -120,3 +120,7 @@ export type WallMessage = {
   opened: boolean;
   by: string | null;
 };
+
+// The exact reply a lock's note posts under the player's own account; the form shows it before posting.
+export const noteReply = (lockIndex: number, text: string) =>
+  `Note on lock ${lockIndex + 1}, from the one who set its last pin: ${text.replace(/\s+/g, ' ').trim()}`;

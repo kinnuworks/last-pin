@@ -17,6 +17,7 @@ import {
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { GuessResponse, LockView, VaultView } from '../shared/api';
+import { noteReply } from '../shared/api';
 import { type Code as CodeT, matches } from '../shared/engine';
 import { askLogin, mayPostAsUser, openLink, shareSheet, toast } from './bridge';
 import { Code, Pegs, Pin, feedbackWords } from './ui/pins';
@@ -25,7 +26,8 @@ import { prettyDay, untilTomorrow, useVault } from './useVault';
 
 const params = new URLSearchParams(location.search);
 type Mode = 'today' | 'yesterday';
-const startMode: Mode = params.get('view') === 'yesterday' ? 'yesterday' : 'today';
+const startMode: Mode =
+  params.get('view') === 'yesterday' ? 'yesterday' : 'today';
 
 const n = (x: number) => x.toLocaleString('en-US');
 const plural = (k: number, one: string, many: string) =>
@@ -34,7 +36,9 @@ const plural = (k: number, one: string, many: string) =>
 const share = (bits: number, size: number) =>
   `${Math.max(1, Math.round((100 * bits) / Math.log2(size)))}%`;
 const andList = (xs: string[]) =>
-  xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+  xs.length < 2
+    ? (xs[0] ?? '')
+    : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 
 type Banner = {
   tone: 'good' | 'open' | 'warn';
@@ -80,7 +84,9 @@ function Meter({ lock }: { lock: LockView }) {
       <div className="flex items-end gap-3">
         <p
           className="lp-count"
-          data-ghost={'8'.repeat(String(lock.status === 'open' ? 0 : shown).length)}
+          data-ghost={'8'.repeat(
+            String(lock.status === 'open' ? 0 : shown).length
+          )}
           data-testid="counter"
         >
           {lock.status === 'open' ? 0 : shown}
@@ -145,7 +151,11 @@ function Wall({ lock, me }: { lock: LockView; me: string | null }) {
       </li>
       {lock.wallCount > lock.wall.length && (
         <li className="lp-muted lp-small px-1">
-          {plural(lock.wallCount - lock.wall.length, 'earlier guess', 'earlier guesses')}
+          {plural(
+            lock.wallCount - lock.wall.length,
+            'earlier guess',
+            'earlier guesses'
+          )}
         </li>
       )}
       {lock.wall.length === 0 && (
@@ -276,7 +286,9 @@ function Composer({
           {hint}
         </span>
       </div>
-      <div className={`lp-syms flex gap-2 ${lock.spec.symbols > 6 ? 'flex-wrap' : ''}`}>
+      <div
+        className={`lp-syms flex gap-2 ${lock.spec.symbols > 6 ? 'flex-wrap' : ''}`}
+      >
         {Array.from({ length: lock.spec.symbols }, (_, s) => (
           <button
             key={s}
@@ -367,12 +379,14 @@ function EndCard({
   const cuts = v.you.path.flatMap((steps, i) => {
     if (v.you.opened.includes(i)) return [`opened lock ${i + 1}`];
     if (steps.length < 2) return [];
-    return [`cut lock ${i + 1} from ${n(steps[0]!)} to ${n(steps[steps.length - 1]!)}`];
+    return [
+      `cut lock ${i + 1} from ${n(steps[0]!)} to ${n(steps[steps.length - 1]!)}`,
+    ];
   });
   const why = v.final
     ? 'This vault is closed.'
     : allOpen
-      ? 'Every lock in today\'s vault is open.'
+      ? "Every lock in today's vault is open."
       : `You've used today's ${v.you.allowance} guesses.`;
   return (
     <section
@@ -563,47 +577,54 @@ function NoteBox({
     );
   if (lock.opener !== me || final) return null;
   return (
-    <form
-      className="flex gap-2 items-center"
-      data-testid="note-form"
-      onSubmit={(e) => e.preventDefault()}
-    >
-      <input
-        className="lp-input flex-1 min-w-0"
-        maxLength={140}
-        placeholder="Leave a note on the lock you opened"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        aria-label="your note on this lock"
-      />
-      <button
-        type="button"
-        disabled={sending || !text.trim()}
-        className="lp-btn"
-        data-testid="post-note"
-        onClick={async (e) => {
-          if (!(await mayPostAsUser(e))) return;
-          setSending(true);
-          const res = await fetch('/api/note', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ day, lock: lock.index, text }),
-          });
-          const body = (await res.json()) as {
-            status: string;
-            url?: string;
-            reason?: string;
-          };
-          setSending(false);
-          if (body.status === 'ok') {
-            setUrl(body.url ?? '');
-            toast('Your note is under the pinned comment');
-          } else toast(body.reason ?? 'Could not post the note');
-        }}
+    <div className="flex flex-col gap-1">
+      <form
+        className="flex gap-2 items-center"
+        data-testid="note-form"
+        onSubmit={(e) => e.preventDefault()}
       >
-        {sending ? 'Posting…' : `Comment my note${me ? ` as u/${me}` : ''}`}
-      </button>
-    </form>
+        <input
+          className="lp-input flex-1 min-w-0"
+          maxLength={140}
+          placeholder="Leave a note on the lock you opened"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          aria-label="your note on this lock"
+        />
+        <button
+          type="button"
+          disabled={sending || !text.trim()}
+          className="lp-btn"
+          data-testid="post-note"
+          onClick={async (e) => {
+            if (!(await mayPostAsUser(e))) return;
+            setSending(true);
+            const res = await fetch('/api/note', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ day, lock: lock.index, text }),
+            });
+            const body = (await res.json()) as {
+              status: string;
+              url?: string;
+              reason?: string;
+            };
+            setSending(false);
+            if (body.status === 'ok') {
+              setUrl(body.url ?? '');
+              toast('Your note is under the pinned comment');
+            } else toast(body.reason ?? 'Could not post the note');
+          }}
+        >
+          {sending ? 'Posting…' : `Comment my note${me ? ` as u/${me}` : ''}`}
+        </button>
+      </form>
+      {text.trim() && (
+        <p className="lp-muted lp-small" data-testid="note-preview">
+          Your reply will read: “{noteReply(lock.index, text)}”
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -627,8 +648,8 @@ function LockPanel({
         <p className="lp-title">Sealed until Lock {lock.index} opens</p>
         <p className="lp-muted text-[15px]">
           Each lock opens only after the one before it. This one has{' '}
-          {lock.spec.pins} pins and {lock.spec.symbols} symbols:{' '}
-          {n(lock.size)} possible codes.
+          {lock.spec.pins} pins and {lock.spec.symbols} symbols: {n(lock.size)}{' '}
+          possible codes.
         </p>
       </section>
     );
@@ -985,7 +1006,10 @@ function Vault({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
       )}
 
       {todayUrl && (
-        <div className="lp-banner flex items-center gap-2 flex-wrap shrink-0" data-tone="open">
+        <div
+          className="lp-banner flex items-center gap-2 flex-wrap shrink-0"
+          data-tone="open"
+        >
           <span>This is an older vault.</span>
           <button
             className="lp-btn"
