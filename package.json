@@ -25,7 +25,7 @@
     "@fontsource-variable/doto": "5.3.1",
     "@fontsource-variable/hanken-grotesk": "5.3.1",
     "@fontsource/jetbrains-mono": "5.3.1",
-    "@hono/node-server": "2.1.6",
+    "@hono/node-server": "2.1.11",
     "devvit": "0.15.6",
     "hono": "4.13.17",
     "react": "19.3.1",
