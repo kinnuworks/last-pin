@@ -290,7 +290,7 @@ test("the view says whether yesterday's vault exists, names the sub, and links a
 });
 
 test('in a quiet sub a new account can guess; once the day is busy, it watches', async () => {
-  const { app, post, redis, bornAt } = setup('newbie');
+  const { app, post, redis, bornAt, as } = setup('newbie');
   await app.request('/state');
   bornAt(Date.parse('2026-12-06T12:00:00Z')); // 22 hours old
   const guess = await wrongGuess(redis);
@@ -300,6 +300,10 @@ test('in a quiet sub a new account can guess; once the day is busy, it watches',
   assert.equal(((await (await app.request('/state')).json()) as S).view.you.young, undefined);
   for (let i = 0; i < YOUNG_GATE_PLAYERS; i++)
     await submitGuess(redis, { day: DAY, user: `p${i}`, lock: 0, guess, reqId: `busy-${i}`, now: Date.parse('2026-12-07T10:00:00Z') });
+  // Someone who started in the quiet part of the day keeps playing; a new account arriving now watches.
+  const kept = await post('/guess', { day: DAY, lock: 0, guess, reqId: 'busy-young-0' });
+  assert.equal(((await kept.json()) as { status: string }).status, 'accepted');
+  as('newbie2');
   const busy = await post('/guess', { day: DAY, lock: 0, guess, reqId: 'busy-young-1' });
   assert.equal(busy.status, 403);
   assert.equal(((await busy.json()) as { status: string }).status, 'young');
