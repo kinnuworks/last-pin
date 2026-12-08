@@ -139,7 +139,7 @@ export const Splash = () => {
               </span>
             </span>
             <span className="lp-left shrink-0">
-              → {e.left.toLocaleString('en-US')}
+              → {e.left.toLocaleString('en-US')} left
             </span>
           </li>
         ))}
