@@ -137,11 +137,14 @@ test('?day= accepts only real past or present days', async () => {
   }
 });
 
-test('an account younger than two days can watch but not guess, and spends nothing', async () => {
+test('in a busy sub an account younger than two days can watch but not guess, and spends nothing', async () => {
   const { post, redis, bornAt, app } = setup('newbie');
   await app.request('/state');
   bornAt(Date.parse('2026-12-06T12:00:00Z')); // 22 hours old
   const guess = await wrongGuess(redis);
+  // The gate guards busy subs against throwaway accounts; quiet subs (a judge's test sub) let everyone play.
+  for (let i = 0; i < YOUNG_GATE_PLAYERS; i++)
+    await submitGuess(redis, { day: DAY, user: `busy${i}`, lock: 0, guess, reqId: `busy-seed-${i}`, now: Date.parse('2026-12-07T10:00:00Z') });
   const r = await post('/guess', {
     day: DAY,
     lock: 0,
