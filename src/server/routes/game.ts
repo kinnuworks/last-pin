@@ -46,6 +46,8 @@ export type Platform = {
   theme(): Promise<Theme>;
   // When the current user's Reddit account was created (ms), or null if Reddit doesn't say.
   accountCreated(): Promise<number | null>;
+  // The subreddit's name, without "r/".
+  subreddit(): string | undefined;
   // A user's snoovatar image URL, or undefined when they have none.
   avatar(user: string): Promise<string | undefined>;
 };
@@ -76,6 +78,17 @@ async function withAvatars(p: Platform, view: VaultView) {
 }
 
 export const MIN_ACCOUNT_AGE_MS = 2 * 86_400_000;
+// The account-age check guards a busy day's race against throwaway accounts; a quiet sub lets everyone play.
+export const YOUNG_GATE_PLAYERS = 25;
+
+// Whether the current user is too new to guess on this day (only once the day is busy).
+async function tooYoung(p: Platform, day: string, user: string | null) {
+  if (!user) return false;
+  const players = Object.keys(await p.redis.hGetAll(keys(day).used));
+  if (players.length < YOUNG_GATE_PLAYERS || players.includes(user)) return false;
+  const born = await p.accountCreated().catch(() => null);
+  return born !== null && p.now() - born < MIN_ACCOUNT_AGE_MS;
+}
 
 export const RECORD_KEY = 'record:depth';
 const flairKey = (user: string) => `flair:optin:${user}`;
@@ -168,10 +181,16 @@ export function gameRoutes(p: Platform) {
         { status: 'none', reason: 'no vault for that day' },
         404
       );
-    return c.json<StateResponse>({
-      status: 'ok',
-      view: await withStreak(p, view),
-    });
+    await withStreak(p, view);
+    view.sub = p.subreddit();
+    view.hasYesterday = !!(await p.redis.get(keys(previousDay(day)).vault));
+    if (day !== today) {
+      const todayPost = await p.redis.get(dayPostKey(today));
+      if (todayPost && todayPost !== p.postId()) view.todayPost = todayPost;
+    }
+    if (day === today && (await tooYoung(p, day, view.you.name)))
+      view.you.young = true;
+    return c.json<StateResponse>({ status: 'ok', view });
   });
 
   api.get('/yesterday', async (c) => {
@@ -203,15 +222,12 @@ export function gameRoutes(p: Platform) {
         400
       );
     const user = await p.user();
-    if (user) {
-      // Throwaway accounts would mean extra guesses: a new account can watch, not guess.
-      const born = await p.accountCreated().catch(() => null);
-      if (born !== null && p.now() - born < MIN_ACCOUNT_AGE_MS)
-        return c.json<GuessResponse>(
-          { status: 'young', days: MIN_ACCOUNT_AGE_MS / 86_400_000 },
-          403
-        );
-    }
+    // Throwaway accounts would mean extra guesses in a busy race: there a new account watches.
+    if (await tooYoung(p, day, user))
+      return c.json<GuessResponse>(
+        { status: 'young', days: MIN_ACCOUNT_AGE_MS / 86_400_000 },
+        403
+      );
     const res = await submitGuess(
       p.redis,
       {

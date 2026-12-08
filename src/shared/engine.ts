@@ -25,6 +25,10 @@ export function specAt(index: number): LockSpec {
 }
 
 export const DAILY_GUESSES = 10;
+// Setting a lock's last pin earns this many more guesses for the day, so a player alone can reach a deeper lock.
+export const OPEN_BONUS = 2;
+export const allowanceFor = (locksOpened: number) =>
+  DAILY_GUESSES + OPEN_BONUS * locksOpened;
 export const MAX_SYMBOLS = 8;
 
 export function lockSize(spec: LockSpec): number {

@@ -41,6 +41,10 @@ export type YouView = {
   feedback: Feedback[];
   // Your own feedback, lock by lock (for the share grid).
   byLock: Feedback[][];
+  // Per lock: the codes left just before your first guess on it, then after each of yours.
+  path: number[][];
+  // In a busy sub, an account under two days old watches instead of guessing.
+  young?: true;
   // Days in a row (one missed day a week forgiven); filled by the route for a signed-in player.
   streak?: { count: number; best: number };
   // Whether the player chose to show the streak as their flair in this sub.
@@ -66,6 +70,12 @@ export type VaultView = {
   record?: { locks: number; day: string } | null;
   // The sub's top three openers, all time (most locks opened).
   openers?: { user: string; locks: number }[];
+  // Whether the day before this vault has a vault to look back on.
+  hasYesterday?: boolean;
+  // The subreddit this vault belongs to (no "r/").
+  sub?: string;
+  // On an older day's post: the post id of today's vault, when it exists.
+  todayPost?: string;
 };
 
 export type GuessResponse =

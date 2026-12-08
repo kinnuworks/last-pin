@@ -1,7 +1,7 @@
 // Break test (evidence/EVAL_PLAN.md): many players guessing on one lock at the same moment.
 // Runs on whatever Redis it is given: Reddit's real Redis via the mod menu, MemoryRedis in tests.
 // Uses far-future vault days so it never touches a real day's vault, and deletes them after.
-import { CHAIN, DAILY_GUESSES, allCodes } from '../../shared/engine.ts';
+import { CHAIN, DAILY_GUESSES, allCodes, allowanceFor } from '../../shared/engine.ts';
 import type { GuessResponse } from '../../shared/api.ts';
 import type { RedisLike } from '../store/types.ts';
 import {
@@ -95,8 +95,11 @@ export async function selfTestRound(
   const acceptedOpen = results.filter(
     (r) => r.status === 'accepted' && r.opened
   ).length;
-  const breaches = Object.values(used).filter(
-    (n) => Number(n) > DAILY_GUESSES
+  // Each player's allowance: the daily guesses plus the bonus for every lock they opened.
+  const breaches = Object.entries(used).filter(
+    ([u, n]) =>
+      Number(n) >
+      allowanceFor(after.locks.filter((l) => l.opener === u).length)
   ).length;
   const leaks = results.reduce((s, r) => s + leaksIn(r, sealed), 0);
   const out: RoundResult = {

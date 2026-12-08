@@ -3,7 +3,7 @@
 import {
   CHAIN,
   specAt,
-  DAILY_GUESSES,
+  allowanceFor,
   type Clue,
   type Code,
   type Feedback,
@@ -201,15 +201,20 @@ export function buildView(
   let bits = 0;
   const fbs: Feedback[] = [];
   const byLock: Feedback[][] = v.locks.map(() => []);
+  const path: number[][] = v.locks.map(() => []);
   const openedBy: number[] = [];
   if (user) {
     locks.forEach((l, i) => {
       bits += l.crew?.find((m) => m.user === user)?.bits ?? 0;
-      for (const e of v.walls[i]!)
-        if (e.user === user) {
-          fbs.push(e.fb);
-          byLock[i]!.push(e.fb);
-        }
+      const w = v.walls[i]!;
+      w.forEach((e, j) => {
+        if (e.user !== user) return;
+        fbs.push(e.fb);
+        byLock[i]!.push(e.fb);
+        if (!path[i]!.length)
+          path[i]!.push(j ? w[j - 1]!.left : lockSize(l.spec));
+        path[i]!.push(e.left);
+      });
       if (l.opener === user) openedBy.push(i);
     });
   }
@@ -223,11 +228,12 @@ export function buildView(
     you: {
       name: user,
       used: user ? parseInt(used[user] ?? '0', 10) : 0,
-      allowance: DAILY_GUESSES,
+      allowance: allowanceFor(openedBy.length),
       bits: Math.round(bits * 100) / 100,
       opened: openedBy,
       feedback: fbs,
       byLock,
+      path,
     },
   };
 }
@@ -307,7 +313,8 @@ export async function submitGuess(
       return { status: 'stale', view: view() };
     }
     const usedNow = parseInt(used[user] ?? '0', 10);
-    if (usedNow >= DAILY_GUESSES) {
+    const mineOpened = v.locks.filter((x) => x.opener === user).length;
+    if (usedNow >= allowanceFor(mineOpened)) {
       await tx.unwatch();
       return { status: 'out', view: view() };
     }
