@@ -394,6 +394,6 @@ test("your counter path on each lock is in the view: the codes left just before 
   assert.equal(a.status, 'accepted');
   assert.equal(b.status, 'accepted');
   const view = (await readView(redis, DAY, 'p', NOW))!;
-  assert.deepEqual(view.you.path[0], [64, a.status === 'accepted' ? a.left : -1, 0]);
+  assert.deepEqual(view.you.path[0], [64, a.status === 'accepted' ? a.left : -1, 1]);
   assert.deepEqual(view.you.path[1], []);
 });
