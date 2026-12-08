@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryRedis } from '../store/memory.ts';
-import { gameRoutes, type Platform } from './game.ts';
-import { dayOf, loadVault } from '../game/vault.ts';
+import { dayPostKey, gameRoutes, postKey, type Platform, YOUNG_GATE_PLAYERS } from './game.ts';
+import { dayOf, ensureVault, loadVault, submitGuess } from '../game/vault.ts';
 import { allCodes, CHAIN } from '../../shared/engine.ts';
 
 function setup(
@@ -20,11 +20,13 @@ function setup(
   let created: number | null = Date.parse('2020-01-01T00:00:00Z');
   const avatarCalls: string[] = [];
   let avatarFails = false;
+  let pid: string | undefined = undefined;
   const p: Platform = {
     redis,
     now: () => Date.parse('2026-12-07T10:00:00Z'),
     user: async () => who,
-    postId: () => undefined,
+    postId: () => pid,
+    subreddit: () => 'lastpin_dev',
     postVault: async () => 't3_x',
     refreshPinned: async () => {},
     replyAsUser: async (_day, text) => {
@@ -66,6 +68,7 @@ function setup(
     bornAt: (t: number | null) => (created = t),
     avatarCalls,
     failAvatars: (f: boolean) => (avatarFails = f),
+    onPost: (id: string | undefined) => (pid = id),
   };
 }
 
@@ -262,4 +265,40 @@ test("an opened lock carries its opener's snoovatar, looked up once and never bl
   const before = avatarCalls.length;
   await app.request('/state');
   assert.equal(avatarCalls.length, before, 'avatars are cached, not looked up on every view');
+});
+
+test("the view says whether yesterday's vault exists, names the sub, and links an old post to today's", async () => {
+  const { app, redis, onPost } = setup('alice');
+  type S = { view: { hasYesterday: boolean; sub?: string; todayPost?: string; day: string } };
+  const first = (await (await app.request('/state')).json()) as S;
+  assert.equal(first.view.hasYesterday, false);
+  assert.equal(first.view.sub, 'lastpin_dev');
+  assert.equal(first.view.todayPost, undefined);
+  await ensureVault(redis, '2026-12-06', Date.parse('2026-12-06T10:00:00Z'));
+  await redis.set(postKey('t3_old'), '2026-12-06');
+  await redis.set(dayPostKey(DAY), 't3_today');
+  assert.equal(((await (await app.request('/state')).json()) as S).view.hasYesterday, true);
+  onPost('t3_old');
+  const old = (await (await app.request('/state')).json()) as S;
+  assert.equal(old.view.day, '2026-12-06');
+  assert.equal(old.view.todayPost, 't3_today');
+  onPost('t3_today');
+  assert.equal(((await (await app.request('/state')).json()) as S).view.todayPost, undefined);
+});
+
+test('in a quiet sub a new account can guess; once the day is busy, it watches', async () => {
+  const { app, post, redis, bornAt } = setup('newbie');
+  await app.request('/state');
+  bornAt(Date.parse('2026-12-06T12:00:00Z')); // 22 hours old
+  const guess = await wrongGuess(redis);
+  const quiet = await post('/guess', { day: DAY, lock: 0, guess, reqId: 'quiet-young-1' });
+  assert.equal(((await quiet.json()) as { status: string }).status, 'accepted');
+  type S = { view: { you: { young?: boolean } } };
+  assert.equal(((await (await app.request('/state')).json()) as S).view.you.young, undefined);
+  for (let i = 0; i < YOUNG_GATE_PLAYERS; i++)
+    await submitGuess(redis, { day: DAY, user: `p${i}`, lock: 0, guess, reqId: `busy-${i}`, now: Date.parse('2026-12-07T10:00:00Z') });
+  const busy = await post('/guess', { day: DAY, lock: 0, guess, reqId: 'busy-young-1' });
+  assert.equal(busy.status, 403);
+  assert.equal(((await busy.json()) as { status: string }).status, 'young');
+  assert.equal(((await (await app.request('/state')).json()) as S).view.you.young, true);
 });

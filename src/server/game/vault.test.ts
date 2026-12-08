@@ -5,6 +5,7 @@ import {
   CHAIN,
   deeperSpec,
   DAILY_GUESSES,
+  OPEN_BONUS,
   type Code,
   allCodes,
   feedback,
@@ -364,4 +365,35 @@ test('a busy sub never runs out: opening the last lock adds a deeper one', async
   const view = buildView(v, 'someone', {}, NOW);
   assert.equal(view.locks[v.cur]!.code, undefined);
   assert.equal(view.current, CHAIN.length + 2);
+});
+
+test('whoever opens a lock gets OPEN_BONUS more guesses today, and the allowance holds at the new total', async () => {
+  const { redis, v } = await fresh();
+  const first = await submitGuess(redis, { day: DAY, user: 'solo', lock: 0, guess: v.locks[0]!.code, reqId: rid(), now: NOW });
+  assert.equal(first.status, 'accepted');
+  const view = (await readView(redis, DAY, 'solo', NOW))!;
+  assert.equal(view.you.allowance, DAILY_GUESSES + OPEN_BONUS);
+  const wrong = (await loadVault(redis, DAY))!.locks[1]!;
+  const miss = allCodes(wrong.spec).find((c) => c.join() !== wrong.code.join())!;
+  const rs = await Promise.all(
+    Array.from({ length: DAILY_GUESSES + OPEN_BONUS + 4 }, () =>
+      submitGuess(redis, { day: DAY, user: 'solo', lock: 1, guess: miss, reqId: rid(), now: NOW })
+    )
+  );
+  assert.equal(rs.filter((r) => r.status === 'accepted').length, DAILY_GUESSES + OPEN_BONUS - 1);
+  const other = (await readView(redis, DAY, 'other', NOW))!;
+  assert.equal(other.you.allowance, DAILY_GUESSES);
+});
+
+test("your counter path on each lock is in the view: the codes left just before your first guess, then after each of yours", async () => {
+  const { redis, v } = await fresh();
+  const L = v.locks[0]!;
+  const miss = allCodes(L.spec).find((c) => c.join() !== L.code.join())!;
+  const a = await submitGuess(redis, { day: DAY, user: 'p', lock: 0, guess: miss, reqId: rid(), now: NOW });
+  const b = await submitGuess(redis, { day: DAY, user: 'p', lock: 0, guess: L.code, reqId: rid(), now: NOW });
+  assert.equal(a.status, 'accepted');
+  assert.equal(b.status, 'accepted');
+  const view = (await readView(redis, DAY, 'p', NOW))!;
+  assert.deepEqual(view.you.path[0], [64, a.status === 'accepted' ? a.left : -1, 0]);
+  assert.deepEqual(view.you.path[1], []);
 });
