@@ -18,7 +18,7 @@ import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { GuessResponse, LockView, VaultView } from '../shared/api';
 import { type Code as CodeT, matches } from '../shared/engine';
-import { mayPostAsUser, openLink, toast } from './bridge';
+import { askLogin, mayPostAsUser, openLink, shareSheet, toast } from './bridge';
 import { Code, Pegs, Pin, feedbackWords } from './ui/pins';
 import { setPinTheme, symbolName } from './ui/pins';
 import { prettyDay, untilTomorrow, useVault } from './useVault';
@@ -36,7 +36,11 @@ const share = (bits: number, size: number) =>
 const andList = (xs: string[]) =>
   xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 
-type Banner = { tone: 'good' | 'open' | 'warn'; text: string } | null;
+type Banner = {
+  tone: 'good' | 'open' | 'warn';
+  text: string;
+  login?: true;
+} | null;
 
 function useCountTo(target: number) {
   const [shown, setShown] = useState(target);
@@ -340,6 +344,12 @@ function pathRows(v: VaultView): string[] {
   });
 }
 
+// The first line of the share reply, for the share sheet.
+function challengeLine(v: VaultView): string {
+  const opened = v.you.opened.map((i) => `lock ${i + 1}`).join(' and ');
+  return `Last Pin ${prettyDay(v.day)}: ${v.you.used} of ${v.you.allowance} guesses${opened ? `, I set the last pin on ${opened}` : ''}.`;
+}
+
 function EndCard({
   v,
   onYesterday,
@@ -433,6 +443,15 @@ function EndCard({
               : posting
                 ? 'Posting…'
                 : `Comment my path${v.you.name ? ` as u/${v.you.name}` : ''}`}
+          </button>
+        )}
+        {v.you.used > 0 && (
+          <button
+            className="lp-ghost"
+            data-testid="challenge"
+            onClick={() => void shareSheet('Last Pin', challengeLine(v))}
+          >
+            Challenge a friend
           </button>
         )}
         {v.you.streak && v.you.streak.count > 0 && !v.final && (
@@ -785,7 +804,9 @@ function Vault({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   const out = v.you.used >= v.you.allowance;
   const young = !!v.you.young && !yesterdayMode && !v.final;
   const hasLive = !yesterdayMode && !v.final && !allOpen;
-  const canPlay = hasLive && !out && !young && lock.status === 'current';
+  const loggedOut = hasLive && !v.you.name;
+  const canPlay =
+    hasLive && !out && !young && !loggedOut && lock.status === 'current';
   const todayUrl =
     v.todayPost && v.sub
       ? `https://www.reddit.com/r/${v.sub}/comments/${v.todayPost.replace(/^t3_/, '')}/`
@@ -844,6 +865,7 @@ function Vault({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
       setBanner({
         tone: 'warn',
         text: 'Log in to Reddit to guess. You can still watch the wall.',
+        login: true,
       });
     else if (res.status === 'young')
       setBanner({
@@ -983,21 +1005,41 @@ function Vault({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
         </p>
       )}
 
+      {loggedOut && !banner?.login && (
+        <div
+          className="lp-banner flex items-center gap-2 flex-wrap shrink-0"
+          data-tone="warn"
+          data-testid="logged-out"
+        >
+          <span>You're watching. Log in to Reddit to guess.</span>
+          <button className="lp-btn" onClick={askLogin} data-testid="login">
+            Log in to guess
+          </button>
+        </div>
+      )}
+
       {banner && (
-        <p
-          className="lp-banner shrink-0"
+        <div
+          className="lp-banner flex items-center gap-2 flex-wrap shrink-0"
           data-tone={banner.tone}
           data-testid="banner"
         >
-          {banner.text}
-        </p>
+          <span>{banner.text}</span>
+          {banner.login && (
+            <button className="lp-btn" onClick={askLogin} data-testid="login">
+              Log in to guess
+            </button>
+          )}
+        </div>
       )}
 
       {!yesterdayMode && <HowTo />}
 
       {toYesterday && canPlay && v.you.used === 0 && (
         <p className="lp-muted lp-small shrink-0" data-testid="yesterday-line">
-          Yesterday's vault has closed.{' '}
+          {v.yesterday
+            ? `Yesterday the sub opened ${v.yesterday.opened} of ${v.yesterday.locks} ${v.yesterday.locks === 1 ? 'lock' : 'locks'}.`
+            : "Yesterday's vault has closed."}{' '}
           <button className="underline" onClick={toYesterday}>
             See how it went
           </button>

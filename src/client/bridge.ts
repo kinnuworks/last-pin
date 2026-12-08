@@ -5,6 +5,8 @@ import {
   connectRealtime,
   navigateTo,
   requestExpandedMode,
+  showLoginPrompt,
+  showShareSheet,
   showToast,
 } from '@devvit/web/client';
 import type { MouseEvent } from 'react';
@@ -12,12 +14,31 @@ import { channelFor, type WallMessage } from '../shared/api';
 
 export const inHarness = !(globalThis as { devvit?: unknown }).devvit;
 
-export function expand(e: MouseEvent, entry: 'game') {
+// The title names the live lock in the expanded view's header.
+export function expand(e: MouseEvent, entry: 'game', title?: string) {
   if (inHarness) {
     location.assign(`/${entry}.html${location.search}`);
     return;
   }
-  requestExpandedMode(e.nativeEvent, entry);
+  requestExpandedMode(e.nativeEvent, entry, title ? { title } : undefined);
+}
+
+// Reddit's own login or sign-up prompt; the harness only logs it.
+export function askLogin() {
+  if (inHarness) {
+    console.log('login prompt');
+    return;
+  }
+  showLoginPrompt();
+}
+
+// The phone's share sheet (or a copy to the clipboard on desktop); the harness only logs it.
+export async function shareSheet(title: string, text: string) {
+  if (inHarness) {
+    console.log(`share sheet: ${title} | ${text}`);
+    return;
+  }
+  await showShareSheet({ title, text });
 }
 
 // Opens a Reddit link (a comment); the harness just opens it in a new tab.

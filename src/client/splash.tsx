@@ -159,7 +159,13 @@ export const Splash = () => {
         </span>
         <button
           className="lp-btn"
-          onClick={(e) => expand(e, 'game')}
+          onClick={(e) =>
+            expand(
+              e,
+              'game',
+              v.final || allOpen ? 'Last Pin' : `Last Pin · Lock ${lock.index + 1}`
+            )
+          }
           data-testid="card-cta"
         >
           {cta}
