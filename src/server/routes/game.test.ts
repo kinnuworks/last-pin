@@ -309,3 +309,15 @@ test('in a quiet sub a new account can guess; once the day is busy, it watches',
   assert.equal(((await busy.json()) as { status: string }).status, 'young');
   assert.equal(((await (await app.request('/state')).json()) as S).view.you.young, true);
 });
+
+test("today's view says how yesterday ended: locks opened out of locks in the vault", async () => {
+  const { app, redis } = setup('alice');
+  type S = { view: { yesterday?: { opened: number; locks: number } } };
+  assert.equal(((await (await app.request('/state')).json()) as S).view.yesterday, undefined);
+  const yday = '2026-12-06';
+  const at = Date.parse('2026-12-06T10:00:00Z');
+  const v = await ensureVault(redis, yday, at);
+  await submitGuess(redis, { day: yday, user: 'bob', lock: 0, guess: v.locks[0]!.code, reqId: 'yesterday-open-1', now: at });
+  const s = (await (await app.request('/state')).json()) as S;
+  assert.deepEqual(s.view.yesterday, { opened: 1, locks: 4 });
+});
