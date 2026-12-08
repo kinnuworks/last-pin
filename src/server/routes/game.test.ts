@@ -21,9 +21,10 @@ function setup(
   const avatarCalls: string[] = [];
   let avatarFails = false;
   let pid: string | undefined = undefined;
+  let nowMs = Date.parse('2026-12-07T10:00:00Z');
   const p: Platform = {
     redis,
-    now: () => Date.parse('2026-12-07T10:00:00Z'),
+    now: () => nowMs,
     user: async () => who,
     postId: () => pid,
     subreddit: () => 'lastpin_dev',
@@ -69,6 +70,7 @@ function setup(
     avatarCalls,
     failAvatars: (f: boolean) => (avatarFails = f),
     onPost: (id: string | undefined) => (pid = id),
+    at: (ms: number) => (nowMs = ms),
   };
 }
 
@@ -320,4 +322,54 @@ test("today's view says how yesterday ended: locks opened out of locks in the va
   await submitGuess(redis, { day: yday, user: 'bob', lock: 0, guess: v.locks[0]!.code, reqId: 'yesterday-open-1', now: at });
   const s = (await (await app.request('/state')).json()) as S;
   assert.deepEqual(s.view.yesterday, { opened: 1, locks: 4 });
+});
+
+const expiryOf = (redis: MemoryRedis, key: string) =>
+  (redis as unknown as { expiries: Map<string, number> }).expiries.get(key);
+
+test("a player's share reply and a lock's note expire with the day's data (Devvit data rules)", async () => {
+  const { app, post, redis } = setup('alice');
+  await app.request('/state');
+  const v = (await loadVault(redis, DAY))!;
+  await post('/guess', { day: DAY, lock: 0, guess: v.locks[0]!.code, reqId: 'exp-open-1' });
+  assert.equal((await post('/share', { day: DAY })).status, 200);
+  assert.equal((await post('/note', { day: DAY, lock: 0, text: 'hi' })).status, 200);
+  const limit = Date.now() + 61 * 86_400_000;
+  for (const k of [`share:${DAY}:alice`, `note:${DAY}:0`, `v:${DAY}:notes`]) {
+    const at = expiryOf(redis, k);
+    assert.ok(at !== undefined, `${k} has no expiry`);
+    assert.ok(at! < limit, `${k} outlives 60 days`);
+  }
+});
+
+test('a note after the day has closed is refused', async () => {
+  const { app, post, redis, at, onPost } = setup('alice');
+  await redis.set(postKey('t3_day7'), DAY);
+  onPost('t3_day7');
+  await app.request('/state');
+  const v = (await loadVault(redis, DAY))!;
+  await post('/guess', { day: DAY, lock: 0, guess: v.locks[0]!.code, reqId: 'late-open-1' });
+  at(Date.parse('2026-12-08T00:00:30Z'));
+  const late = await post('/note', { day: DAY, lock: 0, text: 'too late' });
+  assert.equal(late.status, 400);
+  assert.match(((await late.json()) as { reason: string }).reason, /closed/);
+});
+
+test('a guess that keeps losing the race on a busy day gets a try-again answer, not a crash', async () => {
+  const { app, post, redis } = setup('alice');
+  await app.request('/state');
+  const wrong = await wrongGuess(redis);
+  const realWatch = redis.watch.bind(redis);
+  redis.watch = async (...k: string[]) => {
+    const tx = await realWatch(...k);
+    tx.exec = async () => {
+      throw new Error('ERR transaction aborted: watched key changed');
+    };
+    return tx;
+  };
+  const res = await post('/guess', { day: DAY, lock: 0, guess: wrong, reqId: 'busy-race-1' });
+  assert.equal(res.status, 503);
+  const body = (await res.json()) as { status: string; reason: string };
+  assert.equal(body.status, 'invalid');
+  assert.match(body.reason, /try again/i);
 });
