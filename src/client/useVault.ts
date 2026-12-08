@@ -70,7 +70,12 @@ export function useVault(path: '/api/state' | '/api/yesterday' = '/api/state') {
           }),
         });
         const body = (await res.json()) as GuessResponse;
-        if ('view' in body) setLoad({ kind: 'ready', view: body.view });
+        // The guess answer carries the vault but not the post's extras (sub, yesterday, today's post): keep ours.
+        if ('view' in body)
+          setLoad({
+            kind: 'ready',
+            view: { ...postExtras(load.view), ...body.view },
+          });
         return body;
       } catch {
         return {
@@ -85,6 +90,16 @@ export function useVault(path: '/api/state' | '/api/yesterday' = '/api/state') {
   );
 
   return { load, refresh, guess };
+}
+
+// The fields only the state route fills in, carried over when a guess answer replaces the view.
+function postExtras(v: VaultView): Partial<VaultView> {
+  const out: Partial<VaultView> = {};
+  if (v.sub !== undefined) out.sub = v.sub;
+  if (v.hasYesterday !== undefined) out.hasYesterday = v.hasYesterday;
+  if (v.todayPost !== undefined) out.todayPost = v.todayPost;
+  if (v.yesterday !== undefined) out.yesterday = v.yesterday;
+  return out;
 }
 
 export function untilTomorrow(endsAt: number, now = Date.now()): string {
