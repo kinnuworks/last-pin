@@ -73,31 +73,35 @@ export const Splash = () => {
           ))}
         </div>
       </div>
-      <section
-        className="lp-meter flex items-end gap-3 shrink-0"
-        data-hot={!allOpen && !v.final && lock.codesLeft <= 3}
+      <div
+        className="lp-device flex flex-col min-h-0"
+        data-live={!allOpen && !v.final}
       >
-        {allOpen ? (
-          <p className="lp-count lp-count-words" data-testid="card-counter">
-            Every lock opened
-          </p>
-        ) : (
-          <>
-            <p
-              className="lp-count"
-              data-ghost={'8'.repeat(String(lock.codesLeft).length)}
-              data-testid="card-counter"
-            >
-              {lock.codesLeft}
+        <section
+          className="lp-meter flex items-end gap-3 shrink-0"
+          data-hot={!allOpen && !v.final && lock.codesLeft <= 3}
+        >
+          {allOpen ? (
+            <p className="lp-count lp-count-words" data-testid="card-counter">
+              Every lock opened
             </p>
-            <p className="lp-count-label text-[15px] leading-tight pb-0.5">
-              {lock.codesLeft === 1 ? 'code left on' : 'codes left on'}{' '}
-              lock {lock.index + 1}
-              <br />
-              <span className="lp-muted">
-                {lock.wallCount === 0
-                  ? 'Be the first to guess'
-                  : (
+          ) : (
+            <>
+              <p
+                className="lp-count"
+                data-ghost={'8'.repeat(String(lock.codesLeft).length)}
+                data-testid="card-counter"
+              >
+                {lock.codesLeft}
+              </p>
+              <p className="lp-count-label text-[15px] leading-tight pb-0.5">
+                {lock.codesLeft === 1 ? 'code left on' : 'codes left on'} lock{' '}
+                {lock.index + 1}
+                <br />
+                <span className="lp-muted">
+                  {lock.wallCount === 0 ? (
+                    'Be the first to guess'
+                  ) : (
                     <>
                       <span className="whitespace-nowrap">
                         of {lock.size.toLocaleString('en-US')}
@@ -111,39 +115,36 @@ export const Splash = () => {
                       </span>
                     </>
                   )}
-              </span>
-            </p>
-          </>
-        )}
-      </section>
+                </span>
+              </p>
+            </>
+          )}
+        </section>
 
-      <ol
-        className="lp-window flex flex-col gap-1 min-h-0"
-        data-testid="card-wall"
-      >
-        {recent.length === 0 && !allOpen && (
-          <li className="lp-muted lp-small px-1 py-1">
-            No guesses yet. The first cuts the most.
-          </li>
-        )}
-        {recent.map((e, i) => (
-          <li key={i} className="lp-row flex items-center gap-2">
-            <span className="shrink-0">
-              <Code code={e.guess} size={16} />
-            </span>
-            <span className="flex-1 min-w-0 flex">
-              <span
-                className="lp-name truncate"
-              >
-                {e.user}
+        <ol
+          className="lp-window flex flex-col gap-1 min-h-0"
+          data-testid="card-wall"
+        >
+          {recent.length === 0 && !allOpen && (
+            <li className="lp-muted lp-small px-1 py-1">
+              No guesses yet. The first cuts the most.
+            </li>
+          )}
+          {recent.map((e, i) => (
+            <li key={i} className="lp-row flex items-center gap-2">
+              <span className="shrink-0">
+                <Code code={e.guess} size={16} />
               </span>
-            </span>
-            <span className="lp-left shrink-0">
-              → {e.left.toLocaleString('en-US')} left
-            </span>
-          </li>
-        ))}
-      </ol>
+              <span className="flex-1 min-w-0 flex">
+                <span className="lp-name truncate">{e.user}</span>
+              </span>
+              <span className="lp-left shrink-0">
+                → {e.left.toLocaleString('en-US')} left
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
 
       <footer className="mt-auto flex items-center justify-between gap-2 shrink-0">
         <span className="lp-muted lp-small truncate">
@@ -163,7 +164,9 @@ export const Splash = () => {
             expand(
               e,
               'game',
-              v.final || allOpen ? 'Last Pin' : `Last Pin · Lock ${lock.index + 1}`
+              v.final || allOpen
+                ? 'Last Pin'
+                : `Last Pin · Lock ${lock.index + 1}`
             )
           }
           data-testid="card-cta"

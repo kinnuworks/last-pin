@@ -370,3 +370,196 @@
   .lp-game .lp-count[data-ghost='8888'] { font-size: 48px; }
   .lp-game .lp-count[data-ghost='88888'] { font-size: 40px; }
 }
+
+/* ---------- q3 pass: the game is the device, not white cards ----------
+   Busy Bar's body: a white plastic shell around one black glass screen, with
+   the orange accent on top. The counter and the wall share that screen, the
+   wall rows are LED lines, the lock chips are keys with status LEDs, and the
+   orange stripe and LED only light for the live lock. */
+.lp-page {
+  background: radial-gradient(140% 70% at 50% 0%, #ffffff 0%, #f2f2f5 50%, #e6e6eb 100%);
+}
+.lp-device {
+  --bezel: 8px;
+  --glass: 18px;
+  position: relative;
+  padding: var(--bezel);
+  border-radius: calc(var(--glass) + var(--bezel));
+  background: linear-gradient(180deg, #ffffff 0%, #f5f5f8 55%, #e8e8ed 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -2px 0 rgba(0, 0, 0, 0.07),
+    0 1px 0 rgba(0, 0, 0, 0.05),
+    0 18px 34px -14px rgba(0, 0, 0, 0.32),
+    0 3px 8px rgba(0, 0, 0, 0.06);
+}
+.lp-device[data-live='true']::before {
+  /* the orange accent strip on top of the body: lit while the lock is live */
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 36%;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, #ff8a3d, var(--act));
+  box-shadow: 0 0 8px rgba(234, 82, 18, 0.45);
+}
+.lp-device::after {
+  /* glass sheen across the whole screen */
+  content: '';
+  position: absolute;
+  inset: var(--bezel);
+  border-radius: var(--glass);
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 30%, rgba(255, 255, 255, 0) 45%);
+  box-shadow: inset 0 0 0 2px #1a1414, inset 0 8px 16px rgba(0, 0, 0, 0.55);
+}
+.lp-device > * { border-radius: 0; }
+.lp-device > :first-child { border-top-left-radius: var(--glass); border-top-right-radius: var(--glass); }
+.lp-device > :last-child { border-bottom-left-radius: var(--glass); border-bottom-right-radius: var(--glass); }
+.lp-device .lp-meter { box-shadow: none; }
+.lp-device .lp-meter::after { inset: 0; border-radius: inherit; }
+.lp-game .lp-device .lp-meter { padding: 14px 16px 12px; }
+
+/* the "opened by" line sits on the same screen */
+.lp-device .lp-opened { background: var(--screen); color: #f5f5f7; padding: 0 16px 10px; }
+.lp-device .lp-opened b { color: var(--led-hi); }
+.lp-device .lp-muted { color: #a9a9b4; }
+
+/* the wall: LED lines on the lower half of the screen */
+.lp-device .lp-window {
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1.4px) 0 0 / 4px 4px,
+    var(--screen);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  color: #f5f5f7;
+  scrollbar-color: #3a3232 transparent;
+}
+.lp-game .lp-device .lp-window { padding: 8px 12px 10px; }
+.lp-device .lp-row + .lp-row { box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.08); }
+.lp-device .lp-row[data-me='true'] { background: rgba(255, 107, 25, 0.14); box-shadow: inset 3px 0 0 var(--act); }
+.lp-device .lp-name { color: #ececf1; font-family: var(--font-num); font-size: 14px; }
+.lp-device .lp-row[data-me='true'] .lp-name { color: var(--led-hi); }
+.lp-device .lp-left {
+  color: var(--led-hi);
+  font-family: var(--font-led);
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0 6px rgba(255, 107, 25, 0.55);
+}
+.lp-device .lp-key-legend { color: #a9a9b4; font-family: var(--font-num); font-size: 12px; }
+.lp-device .lp-peg, .lp-device .lp-key-legend .lp-peg { color: var(--led-hi); }
+.lp-device .lp-peg[data-k='x'] { box-shadow: 0 0 5px rgba(255, 140, 40, 0.8); }
+.lp-device .lp-peg[data-k='-'] { background: #fff; opacity: 0.16; }
+
+/* lock chips: keys on the body, each with a status LED */
+.lp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  padding: 6px 10px 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #d3d3dc;
+  background: linear-gradient(#ffffff, #efeff3);
+  box-shadow: 0 2px 0 #c6c6d0, 0 3px 6px rgba(0, 0, 0, 0.06);
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+.lp-chip::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  flex-shrink: 0;
+  background: #cfcfd8;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+.lp-chip[data-status='open'] { background: linear-gradient(#ffffff, #efeff3); border-color: #d3d3dc; color: var(--ink); }
+.lp-chip[data-status='open']::before { background: #1d1d22; box-shadow: none; }
+.lp-chip[data-status='current'] {
+  background: var(--screen);
+  border-color: #000;
+  color: var(--led-hi);
+  box-shadow: 0 2px 0 #000, inset 0 0 0 1px #2a2020, 0 3px 8px rgba(0, 0, 0, 0.18);
+  text-shadow: 0 0 6px rgba(255, 107, 25, 0.55);
+}
+.lp-chip[data-status='current']::before {
+  background: var(--led);
+  box-shadow: 0 0 6px 1px rgba(255, 107, 25, 0.9);
+  animation: lp-led calc(1.6s * var(--slow)) ease-in-out infinite;
+}
+@keyframes lp-led { 50% { opacity: 0.45; } }
+.lp-chip[data-status='sealed'] { border-style: solid; color: var(--ink-3); background: linear-gradient(#f7f7f9, #ececf0); box-shadow: 0 1px 0 #d0d0d8; }
+.lp-chip[data-status='unopened'] { background: #e9e9ee; border-color: #dcdce3; box-shadow: none; }
+.lp-chip[data-picked='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.lp-card .lp-chip { padding: 4px 8px 4px 7px; gap: 5px; }
+
+/* the keypad: the lower body of the device */
+.lp-composer, .lp-end {
+  background: linear-gradient(180deg, #ffffff 0%, #f4f4f7 60%, #ebebef 100%);
+  border-radius: 26px;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -2px 0 rgba(0, 0, 0, 0.07),
+    0 14px 28px -14px rgba(0, 0, 0, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.05);
+}
+.lp-slot { background: #e4e4ea; }
+
+/* the how-to: one compact strip under the screen */
+.lp-howto {
+  gap: 6px;
+  padding: 10px 12px 12px;
+  border-radius: var(--r-panel);
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--rule), 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+.lp-howto-title {
+  font-family: var(--font-num);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--act-fill);
+}
+.lp-howto ol { display: flex; flex-direction: column; gap: 3px; font-size: 14px; line-height: 1.3; counter-reset: lp-step; }
+.lp-howto li { display: flex; gap: 8px; counter-increment: lp-step; }
+.lp-howto li::before { content: counter(lp-step); font-family: var(--font-num); font-size: 12px; color: var(--ink-3); min-width: 8px; padding-top: 2px; }
+.lp-howto-ok { min-height: 30px; padding: 0 12px; font-size: 14px; }
+
+/* a sealed lock is the screen switched off */
+.lp-sealed {
+  border: none;
+  border-radius: 18px;
+  margin: 8px;
+  padding: 18px 16px;
+  color: #f5f5f7;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1.4px) 0 0 / 4px 4px,
+    var(--screen);
+  box-shadow: 0 0 0 8px #f6f6f9, 0 0 0 9px #e2e2e8, 0 18px 34px -10px rgba(0, 0, 0, 0.3), inset 0 8px 16px rgba(0, 0, 0, 0.55);
+}
+.lp-sealed .lp-title { font-family: var(--font-led); font-weight: 900; font-size: 22px; color: rgba(255, 178, 46, 0.55); }
+.lp-sealed .lp-muted { color: #a9a9b4; }
+
+/* feed card: a thinner bezel so three wall rows still fit 320 px */
+.lp-card .lp-device { --bezel: 5px; --glass: 13px; }
+.lp-card .lp-device .lp-window { padding: 2px 10px 5px; }
+.lp-card .lp-device .lp-meter { padding: 8px 12px 6px; }
+.lp-card .lp-device .lp-left { font-size: 14px; }
+.lp-card .lp-device .lp-name { font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-chip[data-status='current']::before { animation: none; }
+}
+.lp-device .lp-window { border-top-left-radius: 0; border-top-right-radius: 0; }
+.lp-device .lp-key-legend { font-family: var(--font-body); font-size: 12px; gap: 2px 10px; }
+.lp-device .lp-left { font-size: 15px; letter-spacing: 0; }
+.lp-card .lp-device .lp-left { font-size: 13px; }
+.lp-card .lp-count-label .lp-muted { font-family: var(--font-body); }
+.lp-card .lp-device .lp-meter { gap: 10px; }

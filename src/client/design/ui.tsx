@@ -5,7 +5,13 @@ import { DAILY_GUESSES, OPEN_BONUS } from '../../shared/engine';
 import { forcedState } from '../bridge';
 
 /** The opener's snoovatar, small. Missing or broken images simply don't show. */
-export function Avatar({ url, size = 20 }: { url?: string | undefined; size?: number }) {
+export function Avatar({
+  url,
+  size = 20,
+}: {
+  url?: string | undefined;
+  size?: number;
+}) {
   const [broken, setBroken] = useState(false);
   if (!url || broken) return null;
   return (
@@ -29,38 +35,37 @@ function seen(): boolean {
   }
 }
 
-/** Shown once, inline above the lock (never over it). ?state=howto always shows it. */
+/** Shown once, as a compact strip under the screen (never over it). ?state=howto always shows it. */
 export function HowTo() {
   const [open, setOpen] = useState(() => forcedState === 'howto' || !seen());
   if (!open) return null;
   return (
     <section className="lp-howto" data-testid="howto" aria-label="How to play">
-      <h2 className="lp-howto-title">One lock, the whole sub</h2>
-      <ul>
-        <li>Everyone here is guessing the same code today.</li>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="lp-howto-title">How it works</h2>
+        <button
+          className="lp-ghost lp-howto-ok"
+          data-testid="howto-ok"
+          onClick={() => {
+            try {
+              localStorage.setItem(SEEN, '1');
+            } catch {
+              // storage blocked: hidden for this visit only
+            }
+            setOpen(false);
+          }}
+        >
+          Got it
+        </button>
+      </div>
+      <ol>
+        <li>The whole sub guesses one hidden code today.</li>
+        <li>Every guess cuts the codes left on the screen, for everyone.</li>
         <li>
-          Each guess shows pins in the right place and right symbols in the
-          wrong place. That cuts the codes still possible, for everyone.
+          Whoever enters the last code opens the lock. {DAILY_GUESSES} guesses a
+          day, {OPEN_BONUS} more per lock you open.
         </li>
-        <li>
-          Whoever enters the last code opens the lock. You get {DAILY_GUESSES}{' '}
-          guesses a day, and {OPEN_BONUS} more for each lock you open.
-        </li>
-      </ul>
-      <button
-        className="lp-btn self-start"
-        data-testid="howto-ok"
-        onClick={() => {
-          try {
-            localStorage.setItem(SEEN, '1');
-          } catch {
-            // storage blocked: hidden for this visit only
-          }
-          setOpen(false);
-        }}
-      >
-        Got it
-      </button>
+      </ol>
     </section>
   );
 }

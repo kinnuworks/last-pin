@@ -669,43 +669,51 @@ function LockPanel({
   const crew = (lock.crew ?? []).filter((m) => m.bits > 0);
   return (
     <>
-      <Meter lock={shown} />
+      <div
+        className="lp-device flex flex-col flex-1"
+        data-live={lock.status === 'current' && !playing}
+      >
+        <Meter lock={shown} />
 
-      {!playing && (lock.status === 'open' || (final && lock.code)) ? (
-        <div className="flex flex-col gap-1 shrink-0" data-testid="opened">
-          <p className="text-[15px] flex items-center gap-x-2 gap-y-1 flex-wrap">
-            {lock.status === 'open' ? (
-              <>
-                Opened by <Avatar url={lock.openerAvatar} />
-                <b>{lock.opener === me ? 'you' : lock.opener}</b> with
-              </>
-            ) : (
-              <>
-                Never opened. Closed with{' '}
-                {plural(lock.codesLeft, 'code', 'codes')} left. The code was
-              </>
-            )}
-            <Code code={lock.code ?? []} size={20} />
-          </p>
-          {crew.length > 1 && (
-            <p className="lp-muted lp-small" data-testid="crew">
-              Share of the narrowing:{' '}
-              {crew
-                .slice(0, 5)
-                .map(
-                  (m) =>
-                    `${m.user === me ? 'you' : m.user} ${share(m.bits, lock.size)}`
-                )
-                .join(', ')}
+        {!playing && (lock.status === 'open' || (final && lock.code)) ? (
+          <div
+            className="lp-opened flex flex-col gap-1 shrink-0"
+            data-testid="opened"
+          >
+            <p className="text-[15px] flex items-center gap-x-2 gap-y-1 flex-wrap">
+              {lock.status === 'open' ? (
+                <>
+                  Opened by <Avatar url={lock.openerAvatar} />
+                  <b>{lock.opener === me ? 'you' : lock.opener}</b> with
+                </>
+              ) : (
+                <>
+                  Never opened. Closed with{' '}
+                  {plural(lock.codesLeft, 'code', 'codes')} left. The code was
+                </>
+              )}
+              <Code code={lock.code ?? []} size={20} />
             </p>
-          )}
-        </div>
-      ) : null}
+            {crew.length > 1 && (
+              <p className="lp-muted lp-small" data-testid="crew">
+                Share of the narrowing:{' '}
+                {crew
+                  .slice(0, 5)
+                  .map(
+                    (m) =>
+                      `${m.user === me ? 'you' : m.user} ${share(m.bits, lock.size)}`
+                  )
+                  .join(', ')}
+              </p>
+            )}
+          </div>
+        ) : null}
 
+        <Wall lock={shown} me={me} />
+      </div>
       {!playing && lock.status === 'open' && (
         <NoteBox day={day} lock={lock} me={me} final={final} />
       )}
-      <Wall lock={shown} me={me} />
       {replayable && lock.wall.length > 0 && (
         <button
           className="lp-ghost self-start shrink-0"
@@ -1070,8 +1078,6 @@ function Vault({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
         </div>
       )}
 
-      {!yesterdayMode && <HowTo />}
-
       {toYesterday && canPlay && v.you.used === 0 && (
         <p className="lp-muted lp-small shrink-0" data-testid="yesterday-line">
           {v.yesterday
@@ -1091,6 +1097,8 @@ function Vault({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
         me={v.you.name}
         replayable={yesterdayMode || v.final}
       />
+
+      {!yesterdayMode && <HowTo />}
 
       {canPlay ? (
         <Composer
