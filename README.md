@@ -8,6 +8,10 @@ It is built on Reddit's Developer Platform (Devvit Web) because the game needs o
 
 Live post: [today's vault on r/lastpin_dev](https://www.reddit.com/r/lastpin_dev/) (a new post every day at 00:01 UTC, stickied at the top of the sub).
 
+![The core loop: guesses from other players shrink the codes left, then one guess opens the lock](design/judge/core-loop.gif)
+
+*Recorded on the local harness; the other players are test accounts.*
+
 ## Try it in 30 seconds
 
 On Reddit: open today's Last Pin post, tap "Try the lock", pick a symbol for each pin and tap "Try this code". The counter drops for everyone.
