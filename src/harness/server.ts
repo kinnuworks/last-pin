@@ -106,6 +106,8 @@ const platform: Platform = {
   isModerator: async () => true,
   // Test players have no snoovatars; the harness never stands in an image for one.
   avatar: async () => undefined,
+  // The harness stands in for our own test sub.
+  subreddit: () => 'lastpin_dev',
   setFlair: async (user, text) => {
     flairs.set(user, text);
   },
