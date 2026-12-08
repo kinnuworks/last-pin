@@ -75,5 +75,7 @@ export async function recordPlay(
   if (s.last === day) return s;
   const next = advance(s, day);
   await redis.set(key(user), JSON.stringify(next));
+  // A streak nobody plays for 60 days is gone anyway; the key goes with it.
+  await redis.expire(key(user), 60 * 86_400);
   return next;
 }

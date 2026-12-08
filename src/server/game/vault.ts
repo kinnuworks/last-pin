@@ -95,9 +95,10 @@ export async function ensureVault(
   rnd?: () => number
 ): Promise<StoredVault> {
   const k = keys(day);
-  await redis.set(k.vault, JSON.stringify(newVault(day, now, rnd)), {
+  const made = await redis.set(k.vault, JSON.stringify(newVault(day, now, rnd)), {
     nx: true,
   });
+  if (made) await redis.expire(k.vault, KEEP_SECONDS);
   const raw = await redis.get(k.vault);
   if (!raw) throw new Error(`vault ${day} missing right after creation`);
   return JSON.parse(raw) as StoredVault;
@@ -368,6 +369,9 @@ export async function submitGuess(
         [reqKey]: JSON.stringify({ fb, opened, before, left }),
       });
       await tx.expire(k.req, KEEP_SECONDS);
+      // Devvit's data rules: player data doesn't stay forever. Each guess pushes the day's keys 60 days out.
+      await tx.expire(k.vault, KEEP_SECONDS);
+      await tx.expire(k.used, KEEP_SECONDS);
       const out = await tx.exec();
       if (Array.isArray(out) && out.length >= 3) {
         if (opened && hooks?.onOpened)
