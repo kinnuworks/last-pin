@@ -299,7 +299,7 @@ test('in a quiet sub a new account can guess; once the day is busy, it watches',
   type S = { view: { you: { young?: boolean } } };
   assert.equal(((await (await app.request('/state')).json()) as S).view.you.young, undefined);
   for (let i = 0; i < YOUNG_GATE_PLAYERS; i++)
-    await submitGuess(redis, { day: DAY, user: `p${i}`, lock: 0, guess, reqId: `busy-${i}`, now: Date.parse('2026-12-07T10:00:00Z') });
+    await submitGuess(redis, { day: DAY, user: `p${i}`, lock: 0, guess, reqId: `busy-quiet-seed-${i}`, now: Date.parse('2026-12-07T10:00:00Z') });
   // Someone who started in the quiet part of the day keeps playing; a new account arriving now watches.
   const kept = await post('/guess', { day: DAY, lock: 0, guess, reqId: 'busy-young-0' });
   assert.equal(((await kept.json()) as { status: string }).status, 'accepted');
