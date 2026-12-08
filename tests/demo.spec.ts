@@ -44,6 +44,9 @@ test('a guess: feedback, the counter falls, your row lands on the wall', async (
   const pins = await page.locator('[data-testid^=slot-]').count();
   await enter(page, [0, 1, 2, 3, 4].slice(0, pins));
   await page.getByTestId('submit').click();
+  // A code that breaks a clue on the wall asks once more before it costs a guess.
+  if ((await page.getByTestId('submit').textContent())?.trim() === 'Guess anyway')
+    await page.getByTestId('submit').click();
   await expect(page.getByTestId('banner')).toContainText('codes left');
   await expect(page.getByTestId('wall')).toContainText('you');
   await expect(page.getByTestId('left')).toHaveText(
@@ -115,7 +118,8 @@ test('end card: out of guesses, share grid posts as your own reply', async ({
   const replies = await (await page.request.get('/harness/replies')).json();
   expect(replies).toHaveLength(1);
   expect(replies[0].user).toBe('test_you');
-  expect(replies[0].text).toMatch(/10\/10 guesses/);
+  expect(replies[0].text).toMatch(/10 of 10 guesses/);
+  expect(replies[0].text).toMatch(/Lock \d+: [\d,]+ → /);
   expect(replies[0].text).not.toMatch(/[●▲■◆★✚]/);
   await expect(page.getByTestId('streak')).toContainText('Streak: 1 day');
   await page.getByTestId('flair').click();
