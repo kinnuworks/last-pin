@@ -51,3 +51,28 @@ test('ISO weeks across a year end', () => {
   assert.equal(isoWeek('2027-01-01'), '2026-W53');
   assert.equal(isoWeek('2027-01-04'), '2027-W01');
 });
+
+test('a forgiven miss counts against the week it was missed in, not the week the player returns', () => {
+  // Sun 13 Dec (week 50) and Tue 15 Dec (week 51): one miss in each week, both forgiven.
+  const s = play(['2026-12-11', '2026-12-12', '2026-12-14', '2026-12-16']);
+  assert.equal(s.count, 4);
+  // Tue 8 and Sun 13 Dec are both in week 50: the second miss ends it.
+  const t = play([
+    '2026-12-07',
+    '2026-12-09',
+    '2026-12-10',
+    '2026-12-11',
+    '2026-12-12',
+    '2026-12-14',
+  ]);
+  assert.equal(t.count, 1);
+  // Seen on Mon 14 after missing Sun 13: the miss belongs to week 50, already used by Tue 8.
+  const u = play([
+    '2026-12-07',
+    '2026-12-09',
+    '2026-12-10',
+    '2026-12-11',
+    '2026-12-12',
+  ]);
+  assert.equal(current(u, '2026-12-14'), 0);
+});
