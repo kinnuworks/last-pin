@@ -27,7 +27,7 @@
     "@fontsource/jetbrains-mono": "5.3.1",
     "@hono/node-server": "2.1.6",
     "devvit": "0.15.6",
-    "hono": "4.13.17",
+    "hono": "5.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
