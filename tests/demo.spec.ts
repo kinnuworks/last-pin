@@ -45,7 +45,9 @@ test('a guess: feedback, the counter falls, your row lands on the wall', async (
   await enter(page, [0, 1, 2, 3, 4].slice(0, pins));
   await page.getByTestId('submit').click();
   // A code that breaks a clue on the wall asks once more before it costs a guess.
-  if ((await page.getByTestId('submit').textContent())?.trim() === 'Guess anyway')
+  if (
+    (await page.getByTestId('submit').textContent())?.trim() === 'Guess anyway'
+  )
     await page.getByTestId('submit').click();
   await expect(page.getByTestId('banner')).toContainText(/codes? left/);
   await expect(page.getByTestId('wall')).toContainText('you');
@@ -100,6 +102,63 @@ test('live wall: another player guesses and the open view updates without a relo
   await page.request.post('/harness/guess-as/test_zed');
   await expect(page.getByTestId('wall')).toContainText('test_zed');
   expect(await rows.count()).toBeGreaterThan(n0);
+});
+
+test('the counter lands on the exact codes left even when the browser stops animation frames', async ({
+  page,
+}) => {
+  // Backgrounded tabs, screen capture and some in-app webviews pause requestAnimationFrame.
+  await page.addInitScript(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    (window as unknown as { __stall: boolean }).__stall = false;
+    window.requestAnimationFrame = (cb) =>
+      (window as unknown as { __stall: boolean }).__stall ? 0 : real(cb);
+  });
+  await reset(page, 'mid');
+  await page.goto('/game.html');
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get('/harness/listeners')).json()).n
+    )
+    .toBeGreaterThan(0);
+  const guessAs = async (user: string, lock: number, guess: number[]) =>
+    page.evaluate(
+      async ([u, b]) =>
+        (await (
+          await fetch(`/api/guess?user=${u}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(b),
+          })
+        ).json()) as { left: number },
+      [user, { day, lock, guess, reqId: `${user}-${lock}-stall` }] as const
+    );
+  const secret = async () =>
+    (await (await page.request.get('/harness/secret')).json()) as {
+      code: number[];
+      lock: number;
+    };
+  const day = (
+    (await (await page.request.get('/api/state')).json()) as {
+      view: { day: string };
+    }
+  ).view.day;
+  // Someone opens the live lock; the next one starts at its full size.
+  const s1 = await secret();
+  await guessAs('test_lee', s1.lock, s1.code);
+  await page.waitForTimeout(1500);
+  // Another player's guess starts a long count down; frames freeze partway through it.
+  const s2 = await secret();
+  const wrong = s2.code.map((x, i) => (i === 0 ? (x + 1) % 4 : x));
+  const { left } = await guessAs('test_amy', s2.lock, wrong);
+  await page.waitForTimeout(150);
+  await page.evaluate(() => {
+    (window as unknown as { __stall: boolean }).__stall = true;
+  });
+  await expect(page.getByTestId('counter')).toHaveText(String(left), {
+    timeout: 3000,
+  });
 });
 
 test('end card: out of guesses, share grid posts as your own reply', async ({
@@ -220,9 +279,13 @@ test('the opener leaves a note: their own reply, linked from the lock and the pi
   const { code } = await (await page.request.get('/harness/secret')).json();
   await enter(page, code);
   await page.getByTestId('submit').click();
-  await expect(page.getByTestId('banner')).toContainText('You set the last pin');
+  await expect(page.getByTestId('banner')).toContainText(
+    'You set the last pin'
+  );
   await page.getByTestId('lock-0').click();
-  await page.getByLabel('your note on this lock').fill('the orange circle was the key');
+  await page
+    .getByLabel('your note on this lock')
+    .fill('the orange circle was the key');
   await page.getByTestId('post-note').click();
   await expect(page.getByTestId('read-note')).toContainText('Your note');
   await page.screenshot({ path: `${SHOTS}/note-posted.png` });
