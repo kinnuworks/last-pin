@@ -23,6 +23,8 @@ export type LockView = {
   // The newest guesses last; at most WALL_LIMIT of them.
   wall: WallEntry[];
   opener?: string;
+  // The opener's snoovatar image, when Reddit has one for them.
+  openerAvatar?: string;
   openedAt?: number;
   code?: Code;
   crew?: CrewMember[];

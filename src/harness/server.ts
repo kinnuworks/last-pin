@@ -104,6 +104,8 @@ const platform: Platform = {
   },
   currentFlair: async (user) => flairs.get(user) ?? presetFlair.get(user) ?? '',
   isModerator: async () => true,
+  // Test players have no snoovatars; the harness never stands in an image for one.
+  avatar: async () => undefined,
   setFlair: async (user, text) => {
     flairs.set(user, text);
   },

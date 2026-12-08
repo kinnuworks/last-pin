@@ -46,7 +46,34 @@ export type Platform = {
   theme(): Promise<Theme>;
   // When the current user's Reddit account was created (ms), or null if Reddit doesn't say.
   accountCreated(): Promise<number | null>;
+  // A user's snoovatar image URL, or undefined when they have none.
+  avatar(user: string): Promise<string | undefined>;
 };
+
+const avatarKey = (user: string) => `avatar:${user}`;
+const AVATAR_TTL_S = 86_400;
+
+// Snoovatars for the openers. A found or missing avatar is cached for a day; a
+// failed lookup is not cached and the view goes out without it.
+async function withAvatars(p: Platform, view: VaultView) {
+  await Promise.all(
+    view.locks.map(async (l) => {
+      if (!l.opener) return;
+      const key = avatarKey(l.opener);
+      let url = await p.redis.get(key);
+      if (url === undefined || url === null) {
+        try {
+          url = (await p.avatar(l.opener)) ?? '';
+        } catch {
+          return;
+        }
+        await p.redis.set(key, url);
+        await p.redis.expire(key, AVATAR_TTL_S);
+      }
+      if (url) l.openerAvatar = url;
+    })
+  );
+}
 
 export const MIN_ACCOUNT_AGE_MS = 2 * 86_400_000;
 
@@ -74,6 +101,7 @@ async function withStreak(p: Platform, view: VaultView): Promise<VaultView> {
     : null;
   const notes = await notesFor(p.redis, view.day);
   for (const l of view.locks) if (notes[l.index]) l.note = notes[l.index];
+  await withAvatars(p, view);
   view.openers = Object.entries(await p.redis.hGetAll(OPENERS_KEY))
     .map(([user, n]) => ({ user, locks: parseInt(n, 10) }))
     .sort((x, y) => y.locks - x.locks || x.user.localeCompare(y.user))

@@ -109,6 +109,7 @@ export const devvitPlatform: Platform = {
     const me = await reddit.getCurrentUser();
     return me ? me.createdAt.getTime() : null;
   },
+  avatar: async (user) => reddit.getSnoovatarUrl(user),
   isModerator: async () => {
     const subredditName = context.subredditName;
     const username = await reddit.getCurrentUsername();
