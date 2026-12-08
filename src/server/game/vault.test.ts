@@ -24,6 +24,7 @@ import {
   readView,
   submitGuess,
 } from './vault.ts';
+import { recordPlay } from './streak.ts';
 
 const NOW = Date.parse('2026-12-07T10:00:00Z');
 const DAY = dayOf(NOW);
@@ -396,4 +397,18 @@ test("your counter path on each lock is in the view: the codes left just before 
   const view = (await readView(redis, DAY, 'p', NOW))!;
   assert.deepEqual(view.you.path[0], [64, a.status === 'accepted' ? a.left : -1, 1]);
   assert.deepEqual(view.you.path[1], []);
+});
+
+test("a day's vault, allowance and a player's streak expire after 60 days (Devvit data rules), refreshed by play", async () => {
+  const { redis, v } = await fresh();
+  const miss = allCodes(v.locks[0]!.spec).find((c) => c.join() !== v.locks[0]!.code.join())!;
+  await submitGuess(redis, { day: DAY, user: 'amy', lock: 0, guess: miss, reqId: rid(), now: NOW });
+  const exp = (redis as unknown as { expiries: Map<string, number> }).expiries;
+  for (const k of [`v:${DAY}`, `v:${DAY}:used`]) {
+    const at = exp.get(k);
+    assert.ok(at !== undefined, `${k} has no expiry`);
+    assert.ok(at - Date.now() > 59 * 86_400_000 && at - Date.now() <= 60 * 86_400_000 + 5000, k);
+  }
+  await recordPlay(redis, 'amy', DAY);
+  assert.ok(exp.get('streak:amy') !== undefined, 'streak has no expiry');
 });
