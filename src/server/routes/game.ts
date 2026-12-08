@@ -183,7 +183,13 @@ export function gameRoutes(p: Platform) {
       );
     await withStreak(p, view);
     view.sub = p.subreddit();
-    view.hasYesterday = !!(await p.redis.get(keys(previousDay(day)).vault));
+    const prev = await loadVault(p.redis, previousDay(day));
+    view.hasYesterday = !!prev;
+    if (prev)
+      view.yesterday = {
+        opened: prev.locks.filter((l) => l.opener !== undefined).length,
+        locks: prev.locks.length,
+      };
     if (day !== today) {
       const todayPost = await p.redis.get(dayPostKey(today));
       if (todayPost && todayPost !== p.postId()) view.todayPost = todayPost;

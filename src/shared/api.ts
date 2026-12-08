@@ -72,6 +72,8 @@ export type VaultView = {
   openers?: { user: string; locks: number }[];
   // Whether the day before this vault has a vault to look back on.
   hasYesterday?: boolean;
+  // How the day before ended: locks opened, out of the locks its vault held.
+  yesterday?: { opened: number; locks: number };
   // The subreddit this vault belongs to (no "r/").
   sub?: string;
   // On an older day's post: the post id of today's vault, when it exists.
