@@ -47,7 +47,7 @@ test('a guess: feedback, the counter falls, your row lands on the wall', async (
   // A code that breaks a clue on the wall asks once more before it costs a guess.
   if ((await page.getByTestId('submit').textContent())?.trim() === 'Guess anyway')
     await page.getByTestId('submit').click();
-  await expect(page.getByTestId('banner')).toContainText('codes left');
+  await expect(page.getByTestId('banner')).toContainText(/codes? left/);
   await expect(page.getByTestId('wall')).toContainText('you');
   await expect(page.getByTestId('left')).toHaveText(
     '9 of 10 guesses left today'
