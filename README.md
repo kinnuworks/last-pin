@@ -6,6 +6,8 @@ Each guess gets back how many pins hold the right symbol in the right place and 
 
 It is built on Reddit's Developer Platform (Devvit Web) because the game needs one shared state per subreddit that every reader sees in the feed: Redis transactions keep a single opener when many people guess at once, realtime pushes each new guess to open posts, and the pinned comment, share replies and streak flair all use Reddit's own API.
 
+It runs itself: a scheduled job posts and stickies each day's vault at 00:01 UTC with no moderator action, and players' shares and notes go up as their own replies under the app's one pinned comment. [CI](https://github.com/kinnuworks/last-pin/actions/workflows/ci.yaml) runs the typecheck, lint, 52 unit tests, the build and an 11-test Playwright walk of the demo path on every push.
+
 Live post: [today's vault on r/lastpin_dev](https://www.reddit.com/r/lastpin_dev/) (a new post every day at 00:01 UTC, stickied at the top of the sub).
 
 ![The core loop: guesses from other players shrink the codes left, then one guess opens the lock](design/judge/core-loop.gif)
