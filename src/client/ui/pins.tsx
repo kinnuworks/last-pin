@@ -132,30 +132,22 @@ export function Code({
   );
 }
 
-// Feedback pegs: filled = right symbol in the right place, ring = right symbol in the wrong place.
+// Feedback pegs: filled = right symbol in the right spot, ring = right symbol in the wrong spot,
+// pale dot = a pin whose symbol is not in the code.
 export function Pegs({ fb, pins }: { fb: Feedback; pins: number }) {
   const marks = [
-    ...Array(fb.exact).fill('x'),
-    ...Array(fb.near).fill('n'),
-    ...Array(Math.max(0, pins - fb.exact - fb.near)).fill('-'),
+    ...Array<string>(fb.exact).fill('x'),
+    ...Array<string>(fb.near).fill('n'),
+    ...Array<string>(Math.max(0, pins - fb.exact - fb.near)).fill('-'),
   ];
   return (
     <span
-      className="inline-flex gap-[3px] align-middle"
-      aria-label={`${fb.exact} in the right place, ${fb.near} in the wrong place`}
+      className="lp-pegs shrink-0"
+      data-grid={pins >= 5}
+      aria-label={`${fb.exact} in the right spot, ${fb.near} in the wrong spot`}
     >
       {marks.map((m, i) => (
-        <span
-          key={i}
-          className={
-            'inline-block w-[10px] h-[10px] rounded-full ' +
-            (m === 'x'
-              ? 'bg-current'
-              : m === 'n'
-                ? 'border-2 border-current'
-                : 'bg-current opacity-15')
-          }
-        />
+        <i key={i} className="lp-peg" data-k={m} />
       ))}
     </span>
   );
@@ -166,6 +158,7 @@ export function feedbackWords(fb: Feedback): string {
     return 'none of those symbols are in the code';
   const parts = [];
   if (fb.exact) parts.push(`${fb.exact} in the right place`);
-  if (fb.near) parts.push(`${fb.near} right symbol, wrong place`);
+  if (fb.near)
+    parts.push(`${fb.near} right ${fb.near === 1 ? 'symbol' : 'symbols'}, wrong place`);
   return parts.join(', ');
 }

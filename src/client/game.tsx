@@ -17,19 +17,24 @@ import {
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { GuessResponse, LockView, VaultView } from '../shared/api';
-import {
-  type Code as CodeT,
-  type Feedback,
-  matches,
-  shareGrid,
-} from '../shared/engine';
-import { inHarness, mayPostAsUser, openLink, toast } from './bridge';
+import { type Code as CodeT, matches } from '../shared/engine';
+import { mayPostAsUser, openLink, toast } from './bridge';
 import { Code, Pegs, Pin, feedbackWords } from './ui/pins';
 import { setPinTheme, symbolName } from './ui/pins';
 import { prettyDay, untilTomorrow, useVault } from './useVault';
 
 const params = new URLSearchParams(location.search);
-const yesterdayMode = params.get('view') === 'yesterday';
+type Mode = 'today' | 'yesterday';
+const startMode: Mode = params.get('view') === 'yesterday' ? 'yesterday' : 'today';
+
+const n = (x: number) => x.toLocaleString('en-US');
+const plural = (k: number, one: string, many: string) =>
+  `${n(k)} ${k === 1 ? one : many}`;
+// A crew member's part of the narrowing, as a share of the whole lock.
+const share = (bits: number, size: number) =>
+  `${Math.max(1, Math.round((100 * bits) / Math.log2(size)))}%`;
+const andList = (xs: string[]) =>
+  xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 
 type Banner = { tone: 'good' | 'open' | 'warn'; text: string } | null;
 
@@ -56,15 +61,17 @@ function useCountTo(target: number) {
 
 function Meter({ lock }: { lock: LockView }) {
   const shown = useCountTo(lock.codesLeft);
+  const closed = lock.status === 'unopened';
   const pct =
     lock.codesLeft <= 1
       ? 0
       : (Math.log2(lock.codesLeft) / Math.log2(lock.size)) * 100;
   return (
     <section
-      className="lp-meter flex flex-col gap-2"
+      className="lp-meter flex flex-col gap-2 shrink-0"
       aria-live="polite"
-      data-hot={lock.status !== 'open' && lock.codesLeft <= 3}
+      data-hot={lock.status === 'current' && lock.codesLeft <= 3}
+      data-closed={closed}
     >
       <div className="flex items-end gap-3">
         <p
@@ -77,14 +84,23 @@ function Meter({ lock }: { lock: LockView }) {
         <p className="lp-count-label text-[15px] leading-tight pb-0.5">
           {lock.status === 'open'
             ? 'codes left: this lock is open'
-            : lock.codesLeft === 1
-              ? 'code left. Whoever enters it sets the last pin and opens the lock.'
-              : 'codes still possible'}
+            : closed
+              ? `${lock.codesLeft === 1 ? 'code' : 'codes'} left when the vault closed`
+              : lock.codesLeft === 1
+                ? 'code left. Whoever enters it opens the lock.'
+                : 'codes still possible'}
           <br />
           <span className="lp-muted">
-            of {lock.size.toLocaleString('en-US')} ({lock.spec.pins} pins,{' '}
-            {lock.spec.symbols} symbols), after {lock.wallCount}{' '}
-            {lock.wallCount === 1 ? 'guess' : 'guesses'}
+            <span className="whitespace-nowrap">of {n(lock.size)}</span>{' '}
+            <span className="whitespace-nowrap">
+              · {lock.spec.pins} pins, {lock.spec.symbols} symbols
+            </span>{' '}
+            <span className="whitespace-nowrap">
+              ·{' '}
+              {lock.wallCount === 0
+                ? 'no guesses yet'
+                : plural(lock.wallCount, 'guess', 'guesses')}
+            </span>
           </span>
         </p>
       </div>
@@ -109,28 +125,29 @@ function Wall({ lock, me }: { lock: LockView; me: string | null }) {
       data-testid="wall"
     >
       <li
-        className="lp-key-legend flex items-center gap-3 px-1 pt-1"
+        className="lp-key-legend flex items-center gap-x-3 gap-y-1 flex-wrap px-1 pt-1"
         data-testid="key"
       >
         <span className="inline-flex items-center gap-1">
-          <span className="inline-block w-[10px] h-[10px] rounded-full bg-current" />{' '}
-          right symbol, right place
+          <i className="lp-peg" data-k="x" /> right spot
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="inline-block w-[10px] h-[10px] rounded-full border-2 border-current" />{' '}
-          right symbol, wrong place
+          <i className="lp-peg" data-k="n" /> wrong spot
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <i className="lp-peg" data-k="-" /> not in it
         </span>
         <span className="ml-auto">codes left</span>
       </li>
       {lock.wallCount > lock.wall.length && (
         <li className="lp-muted lp-small px-1">
-          {lock.wallCount - lock.wall.length} earlier guesses
+          {plural(lock.wallCount - lock.wall.length, 'earlier guess', 'earlier guesses')}
         </li>
       )}
       {lock.wall.length === 0 && (
         <li className="lp-muted px-1">
-          {lock.status === 'sealed'
-            ? `Sealed until lock ${lock.index} opens.`
+          {lock.status === 'unopened'
+            ? 'Nobody guessed on this lock.'
             : 'No guesses yet. The first guess always cuts the most.'}
         </li>
       )}
@@ -144,24 +161,24 @@ function Wall({ lock, me }: { lock: LockView; me: string | null }) {
         return (
           <li
             key={i}
-            className="lp-row flex items-center gap-2"
+            className="lp-row flex flex-wrap items-center gap-x-2 gap-y-0.5"
             data-me={e.user === me}
           >
-            <Code code={e.guess} size={20} />
+            <span className="shrink-0">
+              <Code code={e.guess} size={20} />
+            </span>
             <Pegs fb={e.fb} pins={lock.spec.pins} />
-            <span className="flex-1 min-w-0 flex">
-              <span
-                className="lp-name truncate"
-              >
+            <span className="lp-row-name flex min-w-0">
+              <span className="lp-name truncate">
                 {e.user === me ? 'you' : e.user}
               </span>
             </span>
             <span
-              className="lp-left"
+              className="lp-left shrink-0 ml-auto"
               title="codes still possible after this guess"
             >
-              {before !== null ? `${before}→` : '→'}
-              {e.left}
+              {before !== null ? `${n(before)}→` : '→'}
+              {n(e.left)}
             </span>
           </li>
         );
@@ -174,19 +191,24 @@ function Wall({ lock, me }: { lock: LockView; me: string | null }) {
 function Composer({
   lock,
   left,
+  allowance,
   onSubmit,
 }: {
   lock: LockView;
   left: number;
-  onSubmit: (c: CodeT) => Promise<void>;
+  allowance: number;
+  onSubmit: (c: CodeT) => Promise<boolean>;
 }) {
-  const [slots, setSlots] = useState<(number | null)[]>(() =>
-    Array(lock.spec.pins).fill(null)
-  );
+  const empty = () => Array<number | null>(lock.spec.pins).fill(null);
+  const [slots, setSlots] = useState<(number | null)[]>(empty);
   const [cursor, setCursor] = useState(0);
   const [sending, setSending] = useState(false);
+  // A code that breaks a clue takes a second tap.
+  const [confirm, setConfirm] = useState(false);
 
   const full = slots.every((s) => s !== null);
+  const repeat =
+    full && lock.wall.some((e) => e.guess.every((g, i) => g === slots[i]));
   // With the whole wall on screen, say whether this guess could still be the code.
   const fits = useMemo(() => {
     if (!full || lock.wall.length !== lock.wallCount) return null;
@@ -194,54 +216,63 @@ function Composer({
     return lock.wall.every((e) => matches(code, { guess: e.guess, fb: e.fb }));
   }, [full, slots, lock.wall, lock.wallCount]);
 
+  const change = (next: (number | null)[]) => {
+    setSlots(next);
+    setConfirm(false);
+  };
+
   const place = (s: number) => {
     pinClick();
     const next = [...slots];
     next[cursor] = s;
-    setSlots(next);
-    const empty = next.findIndex((x, i) => x === null && i > cursor);
-    setCursor(
-      empty >= 0
-        ? empty
-        : next.findIndex((x) => x === null) >= 0
-          ? next.findIndex((x) => x === null)
-          : cursor
-    );
+    change(next);
+    const after = next.findIndex((x, i) => x === null && i > cursor);
+    const first = next.findIndex((x) => x === null);
+    setCursor(after >= 0 ? after : first >= 0 ? first : cursor);
   };
+
+  const hint = repeat
+    ? 'Already on the wall'
+    : confirm
+      ? "This can't be it. Guess anyway?"
+      : fits === null
+        ? ''
+        : fits
+          ? 'fits every clue on the wall'
+          : "can't be the code: it breaks a clue";
 
   return (
     <section
-      className="lp-composer flex flex-col gap-2 pt-2"
+      className="lp-composer flex flex-col gap-2 pt-2 shrink-0"
       data-testid="composer"
     >
-      <div className="flex items-center gap-2">
-        {slots.map((s, i) => (
-          <button
-            key={i}
-            onClick={() => {
-              slotTick();
-              setCursor(i);
-            }}
-            className="lp-slot"
-            data-active={i === cursor}
-            aria-label={`pin ${i + 1}${s !== null ? `: ${symbolName(s)}` : ', empty'}`}
-            data-testid={`slot-${i}`}
-          >
-            <Pin s={s} size={28} />
-          </button>
-        ))}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="lp-slots flex items-center gap-2 min-w-0 grow">
+          {slots.map((s, i) => (
+            <button
+              key={i}
+              onClick={() => {
+                slotTick();
+                setCursor(i);
+              }}
+              className="lp-slot"
+              data-active={i === cursor}
+              aria-label={`pin ${i + 1}${s !== null ? `: ${symbolName(s)}` : ', empty'}`}
+              data-testid={`slot-${i}`}
+            >
+              <Pin s={s} size={28} />
+            </button>
+          ))}
+        </span>
         <span
           className="lp-muted lp-small ml-auto text-right"
           data-testid="fits"
+          data-warn={repeat || confirm}
         >
-          {fits === null
-            ? ''
-            : fits
-              ? 'fits every clue on the wall'
-              : "can't be the code: it breaks a clue"}
+          {hint}
         </span>
       </div>
-      <div className="flex gap-2 flex-wrap">
+      <div className={`lp-syms flex gap-2 ${lock.spec.symbols > 6 ? 'flex-wrap' : ''}`}>
         {Array.from({ length: lock.spec.symbols }, (_, s) => (
           <button
             key={s}
@@ -254,26 +285,59 @@ function Composer({
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-x-3 gap-y-1 flex-wrap">
         <button
-          disabled={!full || sending}
+          disabled={!full || sending || repeat}
           onClick={async () => {
+            if (fits === false && !confirm) {
+              nope();
+              setConfirm(true);
+              return;
+            }
             setSending(true);
             dialTurn();
-            await onSubmit(slots as number[]);
+            const ok = await onSubmit(slots as number[]);
             setSending(false);
+            if (ok) {
+              change(empty());
+              setCursor(0);
+            }
           }}
           className="lp-btn"
           data-testid="submit"
         >
-          {sending ? 'Trying…' : 'Try this code'}
+          {sending ? 'Trying…' : confirm ? 'Guess anyway' : 'Try this code'}
         </button>
+        {slots.some((x) => x !== null) && !sending && (
+          <button
+            className="lp-ghost"
+            data-testid="clear"
+            onClick={() => {
+              change(empty());
+              setCursor(0);
+            }}
+          >
+            Clear
+          </button>
+        )}
         <span className="lp-muted text-[15px]" data-testid="left">
-          {left} of 10 guesses left today
+          {left} of {allowance} guesses left today
         </span>
       </div>
     </section>
   );
+}
+
+// Your counter path, lock by lock: the codes left before your first guess, then after each of yours.
+function pathRows(v: VaultView): string[] {
+  return v.you.path.flatMap((steps, i) => {
+    if (!steps.length) return [];
+    const mine = v.you.opened.includes(i);
+    const shown = steps.map((x, j) =>
+      mine && j === steps.length - 1 ? 'opened' : n(x)
+    );
+    return [`Lock ${i + 1}: ${shown.join(' → ')}`];
+  });
 }
 
 function EndCard({
@@ -281,53 +345,50 @@ function EndCard({
   onYesterday,
 }: {
   v: VaultView;
-  onYesterday?: () => void;
+  onYesterday?: (() => void) | undefined;
 }) {
   const [shared, setShared] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   const [flair, setFlair] = useState(v.you.flair ?? false);
   const [flairBusy, setFlairBusy] = useState(false);
   const opened = v.locks.filter((l) => l.status === 'open');
-  const grid = v.you.byLock
-    .map((fbs: Feedback[], i) =>
-      fbs.length ? `Lock ${i + 1}\n${shareGrid(fbs, v.locks[i]!.spec)}` : ''
-    )
-    .filter(Boolean)
-    .join('\n');
+  const allOpen = v.current >= v.locks.length;
+  const rows = pathRows(v);
+  const cuts = v.you.path.flatMap((steps, i) => {
+    if (v.you.opened.includes(i)) return [`opened lock ${i + 1}`];
+    if (steps.length < 2) return [];
+    return [`cut lock ${i + 1} from ${n(steps[0]!)} to ${n(steps[steps.length - 1]!)}`];
+  });
   const why = v.final
     ? 'This vault is closed.'
-    : "You've used today's 10 guesses.";
+    : allOpen
+      ? 'Every lock in today\'s vault is open.'
+      : `You've used today's ${v.you.allowance} guesses.`;
   return (
     <section
-      className="lp-end flex flex-col gap-2 pt-2"
+      className="lp-end flex flex-col gap-2 pt-2 shrink-0"
       data-testid="endcard"
     >
       <p className="lp-title text-[20px]">{why}</p>
       <ul className="text-[15px] flex flex-col gap-0.5">
-        <li>
-          You: {v.you.used} {v.you.used === 1 ? 'guess' : 'guesses'},{' '}
-          {v.you.bits.toFixed(1)} bits of crew credit
-          {v.you.opened.length
-            ? `, opened ${v.you.opened.map((i) => `lock ${i + 1}`).join(' and ')}`
-            : ''}
-          .
+        <li data-testid="you-line">
+          You: {plural(v.you.used, 'guess', 'guesses')}
+          {cuts.length ? `. You ${andList(cuts)}` : ''}.
         </li>
         <li>
-          The sub: {opened.length} {opened.length === 1 ? 'lock' : 'locks'}{' '}
-          opened by {v.players} {v.players === 1 ? 'player' : 'players'}.
+          The sub: {plural(opened.length, 'lock', 'locks')} opened by{' '}
+          {plural(v.players, 'player', 'players')}.
         </li>
         {v.you.streak && v.you.streak.count > 0 && (
           <li data-testid="streak">
-            Streak: {v.you.streak.count}{' '}
-            {v.you.streak.count === 1 ? 'day' : 'days'} (best{' '}
+            Streak: {plural(v.you.streak.count, 'day', 'days')} (best{' '}
             {v.you.streak.best}). One missed day a week is forgiven.
           </li>
         )}
         {v.record && (
           <li data-testid="record">
-            This sub's record: {v.record.locks}{' '}
-            {v.record.locks === 1 ? 'lock' : 'locks'} opened in one day (
-            {prettyDay(v.record.day)}).
+            This sub's record: {plural(v.record.locks, 'lock', 'locks')} opened
+            in one day ({prettyDay(v.record.day)}).
           </li>
         )}
         {v.openers && v.openers.length > 0 && (
@@ -338,10 +399,12 @@ function EndCard({
         )}
         {!v.final && <li>Next vault in {untilTomorrow(v.endsAt)}.</li>}
       </ul>
-      {grid && (
-        <pre className="lp-grid" data-testid="grid">
-          {grid}
-        </pre>
+      {rows.length > 0 && (
+        <div className="lp-grid" data-testid="grid" aria-label="your path">
+          {rows.map((r) => (
+            <div key={r}>{r}</div>
+          ))}
+        </div>
       )}
       <div className="flex gap-2 flex-wrap">
         {v.you.used > 0 && !v.final && (
@@ -361,7 +424,7 @@ function EndCard({
               setPosting(false);
               if (body.status === 'ok') {
                 setShared(body.url ?? 'posted');
-                toast('Your grid is in the comments');
+                toast('Your path is in the comments');
               } else toast(body.reason ?? 'Could not post the reply');
             }}
           >
@@ -369,7 +432,7 @@ function EndCard({
               ? 'Posted under the pinned comment'
               : posting
                 ? 'Posting…'
-                : 'Post my grid as a reply'}
+                : `Comment my path${v.you.name ? ` as u/${v.you.name}` : ''}`}
           </button>
         )}
         {v.you.streak && v.you.streak.count > 0 && !v.final && (
@@ -519,7 +582,7 @@ function NoteBox({
           } else toast(body.reason ?? 'Could not post the note');
         }}
       >
-        {sending ? 'Posting…' : 'Post my note'}
+        {sending ? 'Posting…' : `Comment my note${me ? ` as u/${me}` : ''}`}
       </button>
     </form>
   );
@@ -539,35 +602,51 @@ function LockPanel({
   replayable: boolean;
 }) {
   const { shown, playing, start, stop } = useReplay(lock);
+  if (lock.status === 'sealed')
+    return (
+      <section className="lp-sealed shrink-0" data-testid="sealed">
+        <p className="lp-title">Sealed until Lock {lock.index} opens</p>
+        <p className="lp-muted text-[15px]">
+          Each lock opens only after the one before it. This one has{' '}
+          {lock.spec.pins} pins and {lock.spec.symbols} symbols:{' '}
+          {n(lock.size)} possible codes.
+        </p>
+      </section>
+    );
+  const crew = (lock.crew ?? []).filter((m) => m.bits > 0);
   return (
     <>
       <Meter lock={shown} />
 
       {!playing && (lock.status === 'open' || (final && lock.code)) ? (
-        <p
-          className="text-[15px] flex items-center gap-2 flex-wrap"
-          data-testid="opened"
-        >
-          {lock.status === 'open' ? (
-            <>
-              Opened by <Avatar url={lock.openerAvatar} />
-              <b>{lock.opener}</b> with
-            </>
-          ) : (
-            <>Never opened. The code was</>
-          )}
-          <Code code={lock.code ?? []} size={20} />
-          {lock.crew && lock.crew.length > 1 && (
-            <span className="lp-muted">
-              Crew:{' '}
-              {lock.crew
-                .filter((m) => m.bits > 0)
+        <div className="flex flex-col gap-1 shrink-0" data-testid="opened">
+          <p className="text-[15px] flex items-center gap-x-2 gap-y-1 flex-wrap">
+            {lock.status === 'open' ? (
+              <>
+                Opened by <Avatar url={lock.openerAvatar} />
+                <b>{lock.opener === me ? 'you' : lock.opener}</b> with
+              </>
+            ) : (
+              <>
+                Never opened. Closed with{' '}
+                {plural(lock.codesLeft, 'code', 'codes')} left. The code was
+              </>
+            )}
+            <Code code={lock.code ?? []} size={20} />
+          </p>
+          {crew.length > 1 && (
+            <p className="lp-muted lp-small" data-testid="crew">
+              Share of the narrowing:{' '}
+              {crew
                 .slice(0, 5)
-                .map((m) => `${m.user} ${m.bits.toFixed(1)} bits`)
+                .map(
+                  (m) =>
+                    `${m.user === me ? 'you' : m.user} ${share(m.bits, lock.size)}`
+                )
                 .join(', ')}
-            </span>
+            </p>
           )}
-        </p>
+        </div>
       ) : null}
 
       {!playing && lock.status === 'open' && (
@@ -576,7 +655,7 @@ function LockPanel({
       <Wall lock={shown} me={me} />
       {replayable && lock.wall.length > 0 && (
         <button
-          className="lp-ghost self-start"
+          className="lp-ghost self-start shrink-0"
           onClick={playing ? stop : start}
           data-testid="replay"
         >
@@ -630,6 +709,13 @@ function SoundToggle() {
 }
 
 export const App = () => {
+  // Yesterday's vault opens inside the post; a new key gives it a fresh load.
+  const [mode, setMode] = useState<Mode>(startMode);
+  return <Vault key={mode} mode={mode} setMode={setMode} />;
+};
+
+function Vault({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
+  const yesterdayMode = mode === 'yesterday';
   const { load, guess } = useVault(
     yesterdayMode ? '/api/yesterday' : '/api/state'
   );
@@ -640,9 +726,8 @@ export const App = () => {
     code: CodeT;
     name: string | null;
     avatar?: string | undefined;
-  } | null>(
-    null
-  );
+    bonus: number;
+  } | null>(null);
   // After the opening, the next lock slides in.
   const [slideIn, setSlideIn] = useState(false);
   useEffect(() => {
@@ -659,9 +744,19 @@ export const App = () => {
     };
   }, [opening]);
 
+  // On a deep day the live lock sits far right: bring its tab into view.
+  const nav = useRef<HTMLElement>(null);
+  const live = load.kind === 'ready' ? load.view.current : -1;
+  useEffect(() => {
+    const chip = nav.current?.querySelector<HTMLElement>('[data-live="true"]');
+    if (chip && nav.current)
+      nav.current.scrollLeft =
+        chip.offsetLeft - nav.current.clientWidth / 2 + chip.clientWidth / 2;
+  }, [live]);
+
   if (load.kind !== 'ready') {
     return (
-      <main className="lp-page h-full grid place-items-center p-6">
+      <main className="lp-page h-full flex flex-col items-center justify-center gap-4 p-6">
         <p
           className="lp-status-screen"
           data-kind={load.kind}
@@ -669,21 +764,39 @@ export const App = () => {
         >
           {load.kind === 'loading' ? 'Opening the vault…' : load.message}
         </p>
+        {load.kind === 'error' && yesterdayMode && (
+          <button
+            className="lp-ghost"
+            onClick={() => setMode('today')}
+            data-testid="back-today"
+          >
+            Back to today
+          </button>
+        )}
       </main>
     );
   }
   const v = load.view;
   setPinTheme(v.theme);
   const allOpen = v.current >= v.locks.length;
-  const shownIndex = picked ?? Math.min(v.current, v.locks.length - 1);
+  const liveIndex = Math.min(v.current, v.locks.length - 1);
+  const shownIndex = picked ?? liveIndex;
   const lock = v.locks[shownIndex]!;
   const out = v.you.used >= v.you.allowance;
-  const canPlay =
-    !yesterdayMode && !v.final && !allOpen && !out && lock.status === 'current';
+  const young = !!v.you.young && !yesterdayMode && !v.final;
+  const hasLive = !yesterdayMode && !v.final && !allOpen;
+  const canPlay = hasLive && !out && !young && lock.status === 'current';
+  const todayUrl =
+    v.todayPost && v.sub
+      ? `https://www.reddit.com/r/${v.sub}/comments/${v.todayPost.replace(/^t3_/, '')}/`
+      : null;
+  const toYesterday =
+    !yesterdayMode && v.hasYesterday ? () => setMode('yesterday') : undefined;
 
-  const submit = async (code: CodeT) => {
+  const submit = async (code: CodeT): Promise<boolean> => {
     const res: GuessResponse = await guess(lock.index, code);
     if (res.status === 'accepted') {
+      const bonus = res.view.you.allowance - v.you.allowance;
       if (res.opened) {
         lockOpens();
         setOpening({
@@ -691,6 +804,7 @@ export const App = () => {
           code,
           name: res.view.locks[lock.index]?.opener ?? v.you.name,
           avatar: res.view.locks[lock.index]?.openerAvatar,
+          bonus,
         });
         const crew =
           res.view.locks[lock.index]!.crew?.filter(
@@ -698,17 +812,20 @@ export const App = () => {
           ).slice(0, 3) ?? [];
         setBanner({
           tone: 'open',
-          text: `You set the last pin. Lock ${lock.index + 1} is open${crew.length ? `, thanks to ${crew.map((m) => m.user).join(', ')}` : ''}.${res.view.current < res.view.locks.length ? ` Lock ${res.view.current + 1} is live for everyone.` : ''} Tap Lock ${lock.index + 1} to leave a note on it.`,
+          text: `You set the last pin. Lock ${lock.index + 1} is open${crew.length ? `, thanks to ${andList(crew.map((m) => m.user))}` : ''}.${bonus > 0 ? ` +${bonus} guesses for setting the last pin.` : ''}${res.view.current < res.view.locks.length ? ` Lock ${res.view.current + 1} is live for everyone.` : ''} Tap Lock ${lock.index + 1} to leave a note on it.`,
         });
         setPicked(null);
       } else {
         feedbackTicks(res.fb.exact, res.fb.near);
+        const words = feedbackWords(res.fb);
         setBanner({
           tone: 'good',
-          text: `${feedbackWords(res.fb)[0]!.toUpperCase()}${feedbackWords(res.fb).slice(1)}. ${res.before} → ${res.left} codes left.`,
+          text: `${words[0]!.toUpperCase()}${words.slice(1)}. ${n(res.before)} → ${plural(res.left, 'code', 'codes')} left.`,
         });
       }
-    } else if (res.status === 'stale') {
+      return true;
+    }
+    if (res.status === 'stale') {
       nope();
       const prev = res.view.locks[lock.index];
       setBanner({
@@ -716,7 +833,9 @@ export const App = () => {
         text: `${prev?.opener ?? 'Someone'} opened lock ${lock.index + 1} just before you. Your guess wasn't counted; lock ${res.view.current + 1} is live.`,
       });
       setPicked(null);
-    } else if (res.status === 'out') {
+      return true;
+    }
+    if (res.status === 'out') {
       nope();
       setBanner({ tone: 'warn', text: 'That was your last guess for today.' });
     } else if (res.status === 'closed')
@@ -732,54 +851,79 @@ export const App = () => {
         text: `Reddit accounts need to be ${res.days} days old to guess here, so nobody gets extra guesses from a new account. You can still watch the wall.`,
       });
     else setBanner({ tone: 'warn', text: res.reason });
+    return false;
   };
 
   return (
     <main
-      className="lp-page lp-game h-full flex flex-col gap-3 p-3 max-w-xl mx-auto"
+      className="lp-page lp-game h-full flex flex-col gap-3 p-3 max-w-xl mx-auto overflow-y-auto"
       data-next={slideIn}
     >
-      <div className="flex flex-col gap-2">
-      <header className="flex items-baseline justify-between gap-2">
-        <h1 className="lp-title">
-          Last Pin{' '}
-          <span className="lp-muted font-[family-name:var(--font-body)] font-normal tracking-normal text-[15px]">
-            {prettyDay(v.day)}
-            {yesterdayMode ? ' (yesterday)' : ''}
-          </span>
-        </h1>
-        <span className="flex items-center gap-2">
-          <span className="lp-muted lp-small text-right">
-            {v.players} {v.players === 1 ? 'player' : 'players'}
-            {!v.final && ` · new vault in ${untilTomorrow(v.endsAt)}`}
-          </span>
+      <div className="flex flex-col gap-2 shrink-0">
+        <header className="flex items-center justify-between gap-2">
+          <h1 className="lp-title">
+            Last Pin
+            {yesterdayMode && (
+              <span className="lp-muted font-normal text-[15px]">
+                {' '}
+                (yesterday)
+              </span>
+            )}
+          </h1>
           <SoundToggle />
-        </span>
-      </header>
+        </header>
+        <p
+          className="lp-muted lp-small flex flex-wrap gap-x-3 -mt-1"
+          data-testid="subline"
+        >
+          <span>
+            {v.sub ? `r/${v.sub}'s vault · ` : ''}
+            {prettyDay(v.day)}
+          </span>
+          <span>
+            {plural(v.players, 'player', 'players')}
+            {v.final
+              ? ' · closed'
+              : ` · new vault in ${untilTomorrow(v.endsAt)}`}
+          </span>
+        </p>
 
-      <nav
-        className="flex gap-1.5 overflow-x-auto pb-1"
-        aria-label="locks"
-      >
-        {v.locks.map((l) => (
-          <button
-            key={l.index}
-            onClick={() =>
-              setPicked(
-                l.index === Math.min(v.current, v.locks.length - 1)
-                  ? null
-                  : l.index
-              )
-            }
-            className="lp-chip"
-            data-status={l.status}
-            data-picked={l.index === shownIndex}
-            data-testid={`lock-${l.index}`}
-          >
-            {l.status === 'open' ? '✓ ' : ''}Lock {l.index + 1}
-          </button>
-        ))}
-      </nav>
+        <nav
+          ref={nav}
+          className="lp-tabs flex gap-1.5 overflow-x-auto pb-1"
+          aria-label="locks"
+        >
+          {v.locks.map((l) => (
+            <button
+              key={l.index}
+              onClick={() => setPicked(l.index === liveIndex ? null : l.index)}
+              className="lp-chip"
+              data-status={l.status}
+              data-picked={l.index === shownIndex}
+              data-live={hasLive && l.index === liveIndex}
+              data-testid={`lock-${l.index}`}
+            >
+              {l.status === 'open' ? '✓ ' : ''}Lock {l.index + 1}
+              {hasLive && l.index === liveIndex ? ' · live' : ''}
+            </button>
+          ))}
+        </nav>
+
+        {picked !== null && hasLive && picked !== liveIndex && (
+          <p className="lp-viewing" data-testid="viewing">
+            <span>
+              Viewing lock {picked + 1}
+              {lock.status === 'open' ? ' (open)' : ' (sealed)'}
+            </span>
+            <button
+              className="lp-ghost"
+              onClick={() => setPicked(null)}
+              data-testid="back-live"
+            >
+              Back to lock {liveIndex + 1} (live)
+            </button>
+          </p>
+        )}
       </div>
 
       {opening && (
@@ -804,7 +948,10 @@ export const App = () => {
               codes left
             </p>
             <p className="lp-opening-big">Lock {opening.lock + 1} is open</p>
-            <p className="lp-opening-small">You set the last pin.</p>
+            <p className="lp-opening-small">
+              You set the last pin.
+              {opening.bonus > 0 ? ` +${opening.bonus} guesses.` : ''}
+            </p>
             {opening.name && (
               <p className="lp-opening-who">
                 <Avatar url={opening.avatar} size={28} />
@@ -815,9 +962,30 @@ export const App = () => {
         </div>
       )}
 
+      {todayUrl && (
+        <div className="lp-banner flex items-center gap-2 flex-wrap shrink-0" data-tone="open">
+          <span>This is an older vault.</span>
+          <button
+            className="lp-btn"
+            onClick={() => openLink(todayUrl)}
+            data-testid="play-today"
+          >
+            Play today's vault
+          </button>
+        </div>
+      )}
+
+      {young && (
+        <p className="lp-banner shrink-0" data-tone="warn" data-testid="young">
+          New Reddit accounts watch instead of guessing on busy days, so nobody
+          gets extra guesses from a fresh account. You can still follow the
+          wall, and you can guess once your account is two days old.
+        </p>
+      )}
+
       {banner && (
         <p
-          className="lp-banner"
+          className="lp-banner shrink-0"
           data-tone={banner.tone}
           data-testid="banner"
         >
@@ -827,13 +995,22 @@ export const App = () => {
 
       {!yesterdayMode && <HowTo />}
 
+      {toYesterday && canPlay && v.you.used === 0 && (
+        <p className="lp-muted lp-small shrink-0" data-testid="yesterday-line">
+          Yesterday's vault has closed.{' '}
+          <button className="underline" onClick={toYesterday}>
+            See how it went
+          </button>
+        </p>
+      )}
+
       <LockPanel
         key={`panel-${lock.index}`}
         day={v.day}
         lock={lock}
         final={v.final}
         me={v.you.name}
-        replayable={yesterdayMode}
+        replayable={yesterdayMode || v.final}
       />
 
       {canPlay ? (
@@ -841,35 +1018,23 @@ export const App = () => {
           key={`composer-${lock.index}`}
           lock={lock}
           left={v.you.allowance - v.you.used}
+          allowance={v.you.allowance}
           onSubmit={submit}
         />
       ) : !yesterdayMode && (out || allOpen || v.final) ? (
-        <EndCard
-          v={v}
-          onYesterday={() =>
-            location.assign(
-              `${location.pathname}?view=yesterday${inHarness ? `&${params.toString()}` : ''}`
-            )
-          }
-        />
+        <EndCard v={v} onYesterday={toYesterday} />
       ) : yesterdayMode ? (
         <button
-          className="lp-ghost self-start"
-          onClick={() =>
-            location.assign(
-              location.pathname +
-                (inHarness
-                  ? `?${new URLSearchParams([...params].filter(([k]) => k !== 'view'))}`
-                  : '')
-            )
-          }
+          className="lp-ghost self-start shrink-0"
+          onClick={() => setMode('today')}
+          data-testid="back-today"
         >
           Back to today
         </button>
       ) : null}
     </main>
   );
-};
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

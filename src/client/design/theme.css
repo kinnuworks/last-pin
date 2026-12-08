@@ -312,10 +312,61 @@
 .lp-card .lp-count.lp-count-words { font-size: 28px; line-height: 1; }
 
 /* fixes after the all-states review */
-.lp-game { height: auto; min-height: 100%; }
 .lp-game .lp-window { min-height: 132px; }
 .lp-game .lp-count[data-ghost='8888'] { font-size: 64px; }
 .lp-game .lp-count[data-ghost='88888'] { font-size: 52px; }
 .lp-card .lp-count[data-ghost='8888'] { font-size: 52px; }
 .lp-card .lp-count[data-ghost='88888'] { font-size: 44px; }
 .lp-grid { font-size: 13px; line-height: 1.05; }
+
+/* ---------- 19-item pass: pegs, sealed, viewing, closed ---------- */
+.lp-peg { display: inline-block; width: 10px; height: 10px; border-radius: 99px; flex-shrink: 0; }
+.lp-peg[data-k='x'] { background: currentColor; }
+.lp-peg[data-k='n'] { box-shadow: inset 0 0 0 2.5px currentColor; }
+.lp-peg[data-k='-'] { background: currentColor; opacity: 0.18; }
+.lp-sealed {
+  display: flex; flex-direction: column; gap: 6px;
+  border: 1.5px dashed var(--rule-strong);
+  border-radius: var(--r-card);
+  padding: 16px 14px;
+  background: transparent;
+}
+.lp-viewing {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px;
+  font-size: 13px; font-weight: 600;
+  background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: var(--r-btn);
+  padding: 4px 4px 4px 10px;
+}
+.lp-viewing .lp-ghost { padding: 4px 10px; font-size: 13px; }
+.lp-chip[data-status='unopened'] { color: var(--ink-3); background: var(--rule); border-color: var(--rule); text-decoration: line-through; text-decoration-thickness: 1px; }
+.lp-meter[data-closed='true'] .lp-count { filter: grayscale(1); opacity: 0.55; }
+.lp-tabs { scrollbar-width: none; padding: 3px 3px 4px; margin: -3px -3px 0; }
+.lp-tabs::-webkit-scrollbar { display: none; }
+[data-testid='fits'][data-warn='true'] { color: var(--act-fill); font-weight: 600; }
+.lp-premise { font-size: 13px; line-height: 1.25; color: var(--ink-3); }
+/* feed card: premise line in, everything a notch tighter so three wall rows still fit 320 px */
+.lp-card .lp-count, .lp-card .lp-count[data-ghost='8888'] { font-size: 48px; }
+.lp-card .lp-count[data-ghost='88888'] { font-size: 40px; }
+.lp-card .lp-meter { padding: 8px 12px 9px; }
+.lp-card .lp-premise { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lp-card .lp-window { padding: 3px 8px; gap: 0; }
+.lp-card .lp-row { padding: 2px 2px; }
+.lp-card .lp-row .lp-name { font-size: 15px; }
+.lp-card .lp-btn { padding-top: 9px; padding-bottom: 9px; }
+.lp-card .lp-chip { padding: 4px 8px; }
+.lp-card .lp-count[data-ghost='8888'] { font-size: 40px; }
+.lp-card .lp-count[data-ghost='88888'] { font-size: 34px; }
+.lp-pegs { display: inline-flex; gap: 3px; align-items: center; vertical-align: middle; }
+.lp-pegs[data-grid='true'] { display: inline-grid; grid-template-columns: repeat(3, 8px); gap: 2px; }
+.lp-pegs[data-grid='true'] .lp-peg { width: 8px; height: 8px; }
+.lp-pegs[data-grid='true'] .lp-peg[data-k='n'] { box-shadow: inset 0 0 0 2px currentColor; }
+.lp-key-legend .lp-peg { color: var(--ink); }
+/* a long row (6 pins on a narrow phone) drops the name to its own line instead of clipping it */
+.lp-row-name { flex: 1 1 72px; }
+.lp-slots .lp-slot, .lp-syms .lp-sym { flex: 0 1 48px; width: auto; height: auto; aspect-ratio: 1; min-width: 34px; }
+.lp-syms .lp-sym { flex-shrink: 1; }
+@media (max-width: 360px) {
+  .lp-game .lp-count { font-size: 64px; }
+  .lp-game .lp-count[data-ghost='8888'] { font-size: 48px; }
+  .lp-game .lp-count[data-ghost='88888'] { font-size: 40px; }
+}

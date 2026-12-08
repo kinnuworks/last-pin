@@ -7,7 +7,7 @@ import { Avatar } from './design/ui';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expand } from './bridge';
-import { Code, Pegs } from './ui/pins';
+import { Code } from './ui/pins';
 import { setPinTheme } from './ui/pins';
 import { prettyDay, untilTomorrow, useVault } from './useVault';
 import type { LockView } from '../shared/api';
@@ -45,45 +45,40 @@ export const Splash = () => {
 
   return (
     <main
-      className="lp-page lp-card h-full flex flex-col gap-2 p-3 overflow-hidden"
+      className="lp-page lp-card h-full flex flex-col gap-2 px-3 py-2.5 overflow-hidden"
       data-testid="card"
     >
-      <div className="flex flex-col gap-2">
-      <header className="flex items-baseline justify-between gap-2">
-        <h1 className="lp-title">Last Pin</h1>
-        <span className="lp-muted lp-small truncate">
-          {prettyDay(v.day)} ·{' '}
-          {v.final ? 'closed' : `new vault in ${untilTomorrow(v.endsAt)}`}
-        </span>
-      </header>
-
-      <div
-        className="flex items-center gap-1.5"
-        aria-label="today's locks"
-      >
-        <span className="lp-muted lp-small">Today's vault:</span>
-        {chips(v.locks).map((l) => (
-          <span
-            key={l.index}
-            className="lp-chip"
-            data-status={l.status}
-          >
-            {l.status === 'open' ? '✓ ' : ''}
-            {l.label}
+      <div className="flex flex-col gap-1.5 shrink-0">
+        <header className="flex items-baseline justify-between gap-2">
+          <h1 className="lp-title shrink-0">Last Pin</h1>
+          <span className="lp-muted lp-small truncate" data-testid="card-sub">
+            {v.sub ? `r/${v.sub}'s vault` : prettyDay(v.day)} ·{' '}
+            {v.final ? 'closed' : `new in ${untilTomorrow(v.endsAt)}`}
           </span>
-        ))}
-      </div>
+        </header>
+        <p className="lp-premise" data-testid="card-premise">
+          Everyone in {v.sub ? `r/${v.sub}` : 'this sub'} guesses the same
+          hidden code. Each guess narrows it for all.
+        </p>
 
+        <div
+          className="flex items-center gap-1.5 overflow-hidden"
+          aria-label="today's locks"
+        >
+          {chips(v.locks).map((l) => (
+            <span key={l.index} className="lp-chip" data-status={l.status}>
+              {l.status === 'open' ? '✓ ' : ''}
+              {l.label}
+            </span>
+          ))}
+        </div>
       </div>
       <section
-        className="lp-meter flex items-end gap-3"
-        data-hot={!allOpen && lock.codesLeft <= 3}
+        className="lp-meter flex items-end gap-3 shrink-0"
+        data-hot={!allOpen && !v.final && lock.codesLeft <= 3}
       >
         {allOpen ? (
-          <p
-            className="lp-count lp-count-words"
-            data-testid="card-counter"
-          >
+          <p className="lp-count lp-count-words" data-testid="card-counter">
             Every lock opened
           </p>
         ) : (
@@ -96,15 +91,26 @@ export const Splash = () => {
               {lock.codesLeft}
             </p>
             <p className="lp-count-label text-[15px] leading-tight pb-0.5">
-              {lock.codesLeft === 1
-                ? 'code left on'
-                : 'codes still possible on'}{' '}
+              {lock.codesLeft === 1 ? 'code left on' : 'codes left on'}{' '}
               lock {lock.index + 1}
               <br />
               <span className="lp-muted">
-                of {lock.size.toLocaleString('en-US')}, after {lock.wallCount}{' '}
-                {lock.wallCount === 1 ? 'guess' : 'guesses'} by {v.players}{' '}
-                {v.players === 1 ? 'player' : 'players'}
+                {lock.wallCount === 0
+                  ? 'Be the first to guess'
+                  : (
+                    <>
+                      <span className="whitespace-nowrap">
+                        of {lock.size.toLocaleString('en-US')}
+                      </span>{' '}
+                      <span className="whitespace-nowrap">
+                        · {lock.wallCount}{' '}
+                        {lock.wallCount === 1 ? 'guess' : 'guesses'}
+                      </span>{' '}
+                      <span className="whitespace-nowrap">
+                        · {v.players} {v.players === 1 ? 'player' : 'players'}
+                      </span>
+                    </>
+                  )}
               </span>
             </p>
           </>
@@ -116,14 +122,15 @@ export const Splash = () => {
         data-testid="card-wall"
       >
         {recent.length === 0 && !allOpen && (
-          <li className="lp-muted px-1">
-            No guesses yet. The first one cuts the most.
+          <li className="lp-muted lp-small px-1 py-1">
+            No guesses yet. The first cuts the most.
           </li>
         )}
         {recent.map((e, i) => (
           <li key={i} className="lp-row flex items-center gap-2">
-            <Code code={e.guess} size={18} />
-            <Pegs fb={e.fb} pins={lock.spec.pins} />
+            <span className="shrink-0">
+              <Code code={e.guess} size={16} />
+            </span>
             <span className="flex-1 min-w-0 flex">
               <span
                 className="lp-name truncate"
@@ -131,12 +138,14 @@ export const Splash = () => {
                 {e.user}
               </span>
             </span>
-            <span className="lp-left">→ {e.left}</span>
+            <span className="lp-left shrink-0">
+              → {e.left.toLocaleString('en-US')}
+            </span>
           </li>
         ))}
       </ol>
 
-      <footer className="mt-auto flex items-center justify-between gap-2">
+      <footer className="mt-auto flex items-center justify-between gap-2 shrink-0">
         <span className="lp-muted lp-small truncate">
           {lastOpened ? (
             <>
@@ -145,7 +154,7 @@ export const Splash = () => {
               {lastOpened.opener}
             </>
           ) : (
-            'Nobody has opened a lock yet'
+            'No lock opened yet'
           )}
         </span>
         <button

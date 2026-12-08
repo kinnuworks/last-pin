@@ -1,6 +1,7 @@
 // Small pieces shared by the feed card and the game: the opener's snoovatar
 // and the first-visit how-to.
 import { useState } from 'react';
+import { DAILY_GUESSES, OPEN_BONUS } from '../../shared/engine';
 import { forcedState } from '../bridge';
 
 /** The opener's snoovatar, small. Missing or broken images simply don't show. */
@@ -41,7 +42,10 @@ export function HowTo() {
           Each guess shows pins in the right place and right symbols in the
           wrong place. That cuts the codes still possible, for everyone.
         </li>
-        <li>Whoever enters the last code opens the lock. You get 10 guesses a day.</li>
+        <li>
+          Whoever enters the last code opens the lock. You get {DAILY_GUESSES}{' '}
+          guesses a day, and {OPEN_BONUS} more for each lock you open.
+        </li>
       </ul>
       <button
         className="lp-btn self-start"
