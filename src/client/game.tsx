@@ -48,21 +48,34 @@ type Banner = {
 
 function useCountTo(target: number) {
   const [shown, setShown] = useState(target);
-  const from = useRef(target);
+  // The number on screen right now, so a new target counts on from it.
+  const cur = useRef(target);
   useEffect(() => {
-    const start = from.current;
+    const start = cur.current;
     if (start === target) return;
+    const show = (x: number) => {
+      cur.current = x;
+      setShown(x);
+    };
     const t0 = performance.now();
     let raf = 0;
     const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 900);
+      const k = Math.min(1, Math.max(0, (t - t0) / 900));
       const eased = 1 - (1 - k) ** 3;
-      setShown(Math.round(start + (target - start) * eased));
+      show(Math.round(start + (target - start) * eased));
       if (k < 1) raf = requestAnimationFrame(step);
-      else from.current = target;
     };
     raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    // Background tabs, screen capture and some webviews pause animation frames:
+    // the counter still lands on the exact number.
+    const land = setTimeout(() => {
+      cancelAnimationFrame(raf);
+      show(target);
+    }, 1000);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(land);
+    };
   }, [target]);
   return shown;
 }
