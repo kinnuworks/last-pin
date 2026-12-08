@@ -32,8 +32,8 @@
         "endpoint": "/internal/menu/post-today"
       },
       {
-        "label": "Run Last Pin self-test",
-        "description": "Fires hundreds of guesses at a throwaway lock on this sub's storage and logs the result",
+        "label": "Last Pin: check the lock engine",
+        "description": "Safe test: plays a throwaway lock (not today's) with many simulated guesses and reports whether every rule held",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/selftest"
@@ -41,7 +41,8 @@
     ]
   },
   "triggers": {
-    "onAppInstall": "/internal/triggers/on-app-install"
+    "onAppInstall": "/internal/triggers/on-app-install",
+    "onCommentDelete": "/internal/triggers/on-comment-delete"
   },
   "scripts": {
     "dev": "vite build --watch",
@@ -60,7 +61,8 @@
     "realtime": true,
     "reddit": {
       "enable": true,
-      "scope": "user"
+      "scope": "user",
+      "asUser": ["SUBMIT_COMMENT"]
     }
   },
   "settings": {

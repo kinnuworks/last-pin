@@ -2,11 +2,11 @@
 
 Crack today's lock together. Last Pin is a daily code-breaking vault that lives inside a Reddit post, and everyone in the subreddit guesses on the same lock.
 
-Each guess gets back how many pins hold the right symbol in the right place and how many hold a right symbol in the wrong place. It goes up on a shared wall, and a counter shows how many codes still fit every clue on it. Whoever enters the last code that fits opens the lock, and the players whose guesses narrowed it are credited by name in the pinned comment. Then the day's next lock opens, with more pins or more symbols: a day's vault holds several locks, from 3 pins of 4 symbols (64 codes) up to 5 pins of 6 (7,776).
+Each guess gets back how many pins hold the right symbol in the right place and how many hold a right symbol in the wrong place. It goes up on a shared wall, and a counter shows how many codes still fit every clue on it. Whoever enters the last code that fits opens the lock, earns two more guesses for the day, and is named in the pinned comment along with everyone whose guesses narrowed it. Then the day's next lock opens, with more pins or more symbols: a day's vault holds several locks, from 3 pins of 4 symbols (64 codes) up to 5 pins of 6 (7,776).
 
 It is built on Reddit's Developer Platform (Devvit Web) because the game needs one shared state per subreddit that every reader sees in the feed: Redis transactions keep a single opener when many people guess at once, realtime pushes each new guess to open posts, and the pinned comment, share replies and streak flair all use Reddit's own API.
 
-Live post: (coming with the first upload to the test subreddit)
+Live post: [today's vault on r/lastpin_dev](https://www.reddit.com/r/lastpin_dev/) (a new post every day at 00:01 UTC, stickied at the top of the sub).
 
 ## Try it in 30 seconds
 
@@ -26,14 +26,21 @@ Then open http://localhost:5178/game.html?state=nearly. One code is left; the wa
 
 - Each day's vault starts with four locks, opened in order: 3 pins of 4 symbols (64 codes), 4 of 5 (625), 4 of 6 (1,296), 5 of 6 (7,776). A busy sub never runs out: whenever the last lock opens, a deeper one of 6 pins and 6 symbols (46,656 codes) takes its place.
 - A guess gets back how many pins are the right symbol in the right place (filled dot) and how many are the right symbol in the wrong place (ring). The server scores every guess; codes leave the server only when a lock opens or the day ends.
-- Each player has 10 guesses a day across the whole vault.
+- Each player has 10 guesses a day across the whole vault, plus 2 more for every lock they open, so one player alone can reach a deeper lock.
 - After each guess the wall shows how many codes still fit every clue so far. When it reaches 1, the next player to enter it opens the lock.
 - Whoever sets a lock's last pin can leave a one-line note on it (up to 140 characters). It is posted as their own reply under the pinned comment, so the subreddit's moderation applies, and the lock and the pinned comment link to it.
 - The end card lists the three players who have opened the most locks in the subreddit.
-- Reddit accounts younger than two days can watch but not guess, so a new account can't be used for extra guesses.
-- Crew credit is the information each guess removed, in bits. All the credits on a lock add up to the total narrowing the crew did.
+- On a busy day (25 or more players), Reddit accounts younger than two days watch instead of guessing, so nobody farms extra guesses with new accounts. In a quiet sub everyone plays.
+- Crew credit is each player's share of the narrowing: how much of the way from all codes to one their guesses cut. The shares on a lock add up to 100%.
 - The vault closes at midnight UTC. Yesterday's vault shows every code, who opened each lock, and can play its wall back guess by guess.
 - Streaks count days in a row, and one missed day a week is forgiven. Players can choose to show their streak as their flair in the subreddit; Last Pin only does this for players who have no flair there, so it never replaces a moderator's or the player's own flair.
+
+## For moderators
+
+- Install the app on your subreddit. It posts today's vault at once, then a new one each day just after midnight UTC, stickies it and unstickies yesterday's.
+- Mod menu: "Post today's Last Pin vault" posts it by hand if a day's post is missing. "Last Pin: check the lock engine" runs the safe self-test below on throwaway keys.
+- App setting "Pin symbols": shapes, food, space or sport, so your sub's lock looks like your sub.
+- Players' shares and notes are their own replies under the app's pinned comment, so your sub's rules and moderation apply. Stored game data expires 60 days after the last play.
 
 ## How it uses Devvit
 
@@ -43,7 +50,7 @@ Then open http://localhost:5178/game.html?state=nearly. One code is left; the wa
 | Expanded entry | The wall, the meter and the guess picker | [src/client/game.tsx](src/client/game.tsx) |
 | Redis with watch/multi/exec | One opener per lock, the daily allowance and idempotent retries under concurrent guesses | [src/server/game/vault.ts](src/server/game/vault.ts) |
 | Realtime | Each accepted guess is pushed to every open view of that day's vault | [src/server/platform/devvit.ts](src/server/platform/devvit.ts) |
-| Reddit API | Posts the daily vault, keeps the pinned crew comment up to date, posts a player's grid as their own reply, sets opt-in streak flair | [src/server/platform/devvit.ts](src/server/platform/devvit.ts) |
+| Reddit API | Posts and stickies the daily vault, keeps the pinned crew comment and the post's text version up to date, posts a player's counter path as their own reply, sets opt-in streak flair, shows the opener's snoovatar | [src/server/platform/devvit.ts](src/server/platform/devvit.ts) |
 | Scheduler, install trigger, mod menu | Posts the vault just after midnight UTC, with a lazy rollover and a moderator button as backups; a moderator self-test | [src/server/routes/internal.ts](src/server/routes/internal.ts) |
 
 ## Check it yourself
@@ -70,5 +77,6 @@ Break test: the moderator menu's self-test fires 10 rounds of 20 to 50 simultane
 
 ## What doesn't work yet
 
-- The game has not been uploaded to Reddit yet, so the live post, realtime on Reddit, the pinned comment, share replies and flair have only run on the local harness.
+- The app is installed on r/lastpin_dev and posted its first vault there on 8 Dec. Realtime, share replies, flair and the self-test on Reddit's own Redis are being checked there now; until each is checked it has only run on the local harness.
+- Until Reddit approves the app, Devvit posts players' share and note replies from the app's account instead of the player's (Reddit's rule for unapproved apps).
 - The local harness stands in for Reddit: an in-memory store, server-sent events in place of Devvit realtime, and players named test_*.

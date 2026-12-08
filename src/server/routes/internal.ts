@@ -2,7 +2,7 @@
 import { Hono } from 'hono';
 import type { UiResponse, TriggerResponse } from '@devvit/web/shared';
 import type { Platform } from './game.ts';
-import { dayPostKey } from './game.ts';
+import { dayPostKey, notesFor, notesKey, postKey } from './game.ts';
 import { dayOf, ensureVault } from '../game/vault.ts';
 import { selfTest } from '../game/selftest.ts';
 
@@ -28,6 +28,30 @@ export function internalRoutes(p: Platform) {
         { status: 'error', message: 'could not post the vault' },
         400
       );
+    }
+  });
+
+  // Devvit's data rules: when a player deletes their note reply, the app forgets the link.
+  r.post('/triggers/on-comment-delete', async (c) => {
+    try {
+      const ev = await c.req.json<{ commentId?: string; postId?: string }>();
+      const short = (ev.commentId ?? '').replace(/^t1_/, '');
+      const day = ev.postId ? await p.redis.get(postKey(ev.postId)) : undefined;
+      if (!short || !day) return c.json<TriggerResponse>({ status: 'success' });
+      const notes = await notesFor(p.redis, day);
+      const gone = Object.entries(notes)
+        .filter(([, url]) => url.includes(`/${short}/`) || url.endsWith(`/${short}`))
+        .map(([lock]) => lock);
+      if (gone.length) {
+        await p.redis.hDel(notesKey(day), gone);
+        await p
+          .refreshPinned(day)
+          .catch((e) => console.error('refreshPinned failed', e));
+      }
+      return c.json<TriggerResponse>({ status: 'success' });
+    } catch (e) {
+      console.error('comment delete cleanup failed', e);
+      return c.json<TriggerResponse>({ status: 'error', message: 'cleanup failed' }, 400);
     }
   });
 
