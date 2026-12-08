@@ -18,6 +18,8 @@ function setup(
   const flairs = new Map(Object.entries(flair));
   let who = user;
   let created: number | null = Date.parse('2020-01-01T00:00:00Z');
+  const avatarCalls: string[] = [];
+  let avatarFails = false;
   const p: Platform = {
     redis,
     now: () => Date.parse('2026-12-07T10:00:00Z'),
@@ -41,6 +43,11 @@ function setup(
     isModerator: async () => false,
     theme: async () => 'shapes',
     accountCreated: async () => created,
+    avatar: async (u) => {
+      avatarCalls.push(u);
+      if (avatarFails) throw new Error('reddit is down');
+      return u === 'nobody' ? undefined : `https://i.redd.it/snoo-${u}.png`;
+    },
   };
   const app = gameRoutes(p);
   const post = (path: string, body: unknown) =>
@@ -57,6 +64,8 @@ function setup(
     flairs,
     as: (u: string | null) => (who = u),
     bornAt: (t: number | null) => (created = t),
+    avatarCalls,
+    failAvatars: (f: boolean) => (avatarFails = f),
   };
 }
 
@@ -227,4 +236,30 @@ test("only a lock's opener can leave one note on it, posted as their own reply",
   };
   assert.equal(s.view.locks[0]!.note, ok.url);
   assert.equal(s.view.locks[1]!.note, undefined);
+});
+
+test("an opened lock carries its opener's snoovatar, looked up once and never blocking the view", async () => {
+  const { app, post, redis, as, avatarCalls, failAvatars } = setup('alice');
+  await app.request('/state');
+  const open = async (u: string, reqId: string) => {
+    as(u);
+    const v = (await loadVault(redis, DAY))!;
+    await post('/guess', { day: DAY, lock: v.cur, guess: v.locks[v.cur]!.code, reqId });
+  };
+  type S = { view: { locks: { opener?: string; openerAvatar?: string }[] } };
+  failAvatars(true);
+  await open('alice', 'avatar-open-1');
+  const down = (await (await app.request('/state')).json()) as S;
+  assert.equal(down.view.locks[0]!.opener, 'alice');
+  assert.equal(down.view.locks[0]!.openerAvatar, undefined);
+  failAvatars(false);
+  await open('nobody', 'avatar-open-2');
+  const s = (await (await app.request('/state')).json()) as S;
+  assert.equal(s.view.locks[0]!.openerAvatar, 'https://i.redd.it/snoo-alice.png');
+  assert.equal(s.view.locks[1]!.opener, 'nobody');
+  assert.equal(s.view.locks[1]!.openerAvatar, undefined);
+  assert.equal(s.view.locks[2]!.openerAvatar, undefined);
+  const before = avatarCalls.length;
+  await app.request('/state');
+  assert.equal(avatarCalls.length, before, 'avatars are cached, not looked up on every view');
 });
