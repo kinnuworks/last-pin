@@ -3,7 +3,7 @@ import { context, reddit, realtime, redis, settings } from '@devvit/web/server';
 import type { Platform } from '../routes/game.ts';
 import { dayPostKey, notesFor, postKey } from '../routes/game.ts';
 import { THEMES, type Theme, channelFor } from '../../shared/api.ts';
-import { readView } from '../game/vault.ts';
+import { previousDay, readView } from '../game/vault.ts';
 import { pinnedText, vaultTitle } from '../game/pinned.ts';
 import type { RedisLike } from '../store/types.ts';
 
@@ -46,6 +46,19 @@ async function postVault(day: string): Promise<string | undefined> {
       .catch((e) => console.error('could not pin the comment', e));
     await redis.set(pinKey(day), comment.id);
   }
+  // Today's vault sits at the top of the sub; yesterday's (ours only) comes down.
+  await post
+    .sticky(1)
+    .catch((e) => console.error('LASTPIN could not sticky the vault', e));
+  await post
+    .setSuggestedCommentSort('NEW')
+    .catch((e) => console.error('LASTPIN could not set comment sort', e));
+  const before = await redis.get(dayPostKey(previousDay(day)));
+  if (before)
+    await reddit
+      .getPostById(before as `t3_${string}`)
+      .then((p) => p.unsticky())
+      .catch((e) => console.error('LASTPIN could not unsticky yesterday', e));
   console.log(
     `LASTPIN posted vault ${day} as ${post.id} in r/${context.subredditName}`
   );
@@ -65,6 +78,13 @@ async function refreshPinned(day: string): Promise<void> {
   for (const l of view.locks) if (notes[l.index]) l.note = notes[l.index];
   const comment = await reddit.getCommentById(id as `t1_${string}`);
   await comment.edit({ text: pinnedText(view) });
+  // The post's text version (search, AutoModerator, old clients) follows the day's story too.
+  const postId = await redis.get(dayPostKey(day));
+  if (postId)
+    await reddit
+      .getPostById(postId as `t3_${string}`)
+      .then((p) => p.setTextFallback({ text: pinnedText(view) }))
+      .catch((e) => console.error('LASTPIN could not update the text fallback', e));
 }
 
 async function replyAsUser(
@@ -110,6 +130,7 @@ export const devvitPlatform: Platform = {
     return me ? me.createdAt.getTime() : null;
   },
   avatar: async (user) => reddit.getSnoovatarUrl(user),
+  subreddit: () => context.subredditName,
   isModerator: async () => {
     const subredditName = context.subredditName;
     const username = await reddit.getCurrentUsername();
