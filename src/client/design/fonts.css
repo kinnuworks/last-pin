@@ -1,0 +1,5 @@
+/* Free (OFL) fonts, bundled with the app so nothing loads from a third-party host.
+   Hanken Grotesk stands in for Busy Bar's Pragmatica, Doto for its LED pixel face. */
+@import '@fontsource-variable/doto/wght.css';
+@import '@fontsource-variable/hanken-grotesk/wght.css';
+@import '@fontsource/jetbrains-mono/latin-400.css';

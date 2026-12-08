@@ -1,5 +1,18 @@
 // The expanded view: the shared wall, the codes-left meter, your guess.
 import './index.css';
+import './design/runtime';
+import { Avatar, HowTo } from './design/ui';
+import {
+  dialTurn,
+  feedbackTicks,
+  isMuted,
+  lockOpens,
+  nope,
+  onMuted,
+  pinClick,
+  setMuted,
+  slotTick,
+} from './design/sound';
 
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -48,31 +61,35 @@ function Meter({ lock }: { lock: LockView }) {
       ? 0
       : (Math.log2(lock.codesLeft) / Math.log2(lock.size)) * 100;
   return (
-    <section className="flex flex-col gap-1" aria-live="polite">
+    <section
+      className="lp-meter flex flex-col gap-2"
+      aria-live="polite"
+      data-hot={lock.status !== 'open' && lock.codesLeft <= 3}
+    >
       <div className="flex items-end gap-3">
         <p
-          className="text-5xl font-extrabold tabular-nums leading-none"
+          className="lp-count"
+          data-ghost={'8'.repeat(String(lock.status === 'open' ? 0 : shown).length)}
           data-testid="counter"
         >
           {lock.status === 'open' ? 0 : shown}
         </p>
-        <p className="text-sm leading-tight pb-1">
+        <p className="lp-count-label text-[15px] leading-tight pb-0.5">
           {lock.status === 'open'
             ? 'codes left: this lock is open'
             : lock.codesLeft === 1
               ? 'code left. Whoever enters it sets the last pin and opens the lock.'
               : 'codes still possible'}
           <br />
-          <span className="opacity-70">
+          <span className="lp-muted">
             of {lock.size.toLocaleString('en-US')} ({lock.spec.pins} pins,{' '}
             {lock.spec.symbols} symbols), after {lock.wallCount}{' '}
             {lock.wallCount === 1 ? 'guess' : 'guesses'}
           </span>
         </p>
       </div>
-      <div className="h-2 rounded-full bg-stone-200 dark:bg-stone-700 overflow-hidden">
-        <div
-          className="h-full bg-amber-500 transition-[width] duration-700"
+      <div className="lp-bar">
+        <i
           style={{ width: `${lock.status === 'open' ? 0 : Math.max(2, pct)}%` }}
         />
       </div>
@@ -88,11 +105,11 @@ function Wall({ lock, me }: { lock: LockView; me: string | null }) {
   }, [lock.wallCount]);
   return (
     <ol
-      className="flex flex-col gap-1 overflow-y-auto min-h-0 flex-1 pr-1"
+      className="lp-window flex flex-col gap-1 overflow-y-auto min-h-0 flex-1 pb-1"
       data-testid="wall"
     >
       <li
-        className="text-xs opacity-70 flex items-center gap-3"
+        className="lp-key-legend flex items-center gap-3 px-1 pt-1"
         data-testid="key"
       >
         <span className="inline-flex items-center gap-1">
@@ -106,12 +123,12 @@ function Wall({ lock, me }: { lock: LockView; me: string | null }) {
         <span className="ml-auto">codes left</span>
       </li>
       {lock.wallCount > lock.wall.length && (
-        <li className="text-xs opacity-60">
+        <li className="lp-muted lp-small px-1">
           {lock.wallCount - lock.wall.length} earlier guesses
         </li>
       )}
       {lock.wall.length === 0 && (
-        <li className="text-sm opacity-70">
+        <li className="lp-muted px-1">
           {lock.status === 'sealed'
             ? `Sealed until lock ${lock.index} opens.`
             : 'No guesses yet. The first guess always cuts the most.'}
@@ -127,18 +144,20 @@ function Wall({ lock, me }: { lock: LockView; me: string | null }) {
         return (
           <li
             key={i}
-            className={
-              'flex items-center gap-2 text-sm rounded px-1 ' +
-              (e.user === me ? 'bg-amber-100 dark:bg-amber-900/40' : '')
-            }
+            className="lp-row flex items-center gap-2"
+            data-me={e.user === me}
           >
-            <Code code={e.guess} size={18} />
+            <Code code={e.guess} size={20} />
             <Pegs fb={e.fb} pins={lock.spec.pins} />
-            <span className="truncate flex-1">
-              {e.user === me ? 'you' : e.user}
+            <span className="flex-1 min-w-0 flex">
+              <span
+                className="lp-name truncate"
+              >
+                {e.user === me ? 'you' : e.user}
+              </span>
             </span>
             <span
-              className="tabular-nums text-xs opacity-70"
+              className="lp-left"
               title="codes still possible after this guess"
             >
               {before !== null ? `${before}→` : '→'}
@@ -176,6 +195,7 @@ function Composer({
   }, [full, slots, lock.wall, lock.wallCount]);
 
   const place = (s: number) => {
+    pinClick();
     const next = [...slots];
     next[cursor] = s;
     setSlots(next);
@@ -191,20 +211,19 @@ function Composer({
 
   return (
     <section
-      className="flex flex-col gap-2 border-t border-stone-200 dark:border-stone-700 pt-2"
+      className="lp-composer flex flex-col gap-2 pt-2"
       data-testid="composer"
     >
       <div className="flex items-center gap-2">
         {slots.map((s, i) => (
           <button
             key={i}
-            onClick={() => setCursor(i)}
-            className={
-              'w-11 h-11 rounded-lg grid place-items-center border-2 ' +
-              (i === cursor
-                ? 'border-amber-500'
-                : 'border-stone-300 dark:border-stone-600')
-            }
+            onClick={() => {
+              slotTick();
+              setCursor(i);
+            }}
+            className="lp-slot"
+            data-active={i === cursor}
             aria-label={`pin ${i + 1}${s !== null ? `: ${symbolName(s)}` : ', empty'}`}
             data-testid={`slot-${i}`}
           >
@@ -212,7 +231,7 @@ function Composer({
           </button>
         ))}
         <span
-          className="text-xs ml-auto text-right opacity-80"
+          className="lp-muted lp-small ml-auto text-right"
           data-testid="fits"
         >
           {fits === null
@@ -227,7 +246,7 @@ function Composer({
           <button
             key={s}
             onClick={() => place(s)}
-            className="w-11 h-11 rounded-lg grid place-items-center bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600"
+            className="lp-sym"
             aria-label={symbolName(s)}
             data-testid={`sym-${s}`}
           >
@@ -240,15 +259,16 @@ function Composer({
           disabled={!full || sending}
           onClick={async () => {
             setSending(true);
+            dialTurn();
             await onSubmit(slots as number[]);
             setSending(false);
           }}
-          className="h-11 px-6 rounded-full bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-semibold disabled:opacity-40"
+          className="lp-btn"
           data-testid="submit"
         >
           {sending ? 'Trying…' : 'Try this code'}
         </button>
-        <span className="text-sm opacity-80" data-testid="left">
+        <span className="lp-muted text-[15px]" data-testid="left">
           {left} of 10 guesses left today
         </span>
       </div>
@@ -279,11 +299,11 @@ function EndCard({
     : "You've used today's 10 guesses.";
   return (
     <section
-      className="flex flex-col gap-2 border-t border-stone-200 dark:border-stone-700 pt-2"
+      className="lp-end flex flex-col gap-2 pt-2"
       data-testid="endcard"
     >
-      <p className="font-semibold">{why}</p>
-      <ul className="text-sm flex flex-col gap-0.5">
+      <p className="lp-title text-[20px]">{why}</p>
+      <ul className="text-[15px] flex flex-col gap-0.5">
         <li>
           You: {v.you.used} {v.you.used === 1 ? 'guess' : 'guesses'},{' '}
           {v.you.bits.toFixed(1)} bits of crew credit
@@ -319,7 +339,7 @@ function EndCard({
         {!v.final && <li>Next vault in {untilTomorrow(v.endsAt)}.</li>}
       </ul>
       {grid && (
-        <pre className="text-sm leading-tight" data-testid="grid">
+        <pre className="lp-grid" data-testid="grid">
           {grid}
         </pre>
       )}
@@ -327,7 +347,7 @@ function EndCard({
         {v.you.used > 0 && !v.final && (
           <button
             disabled={posting || shared !== null}
-            className="h-10 px-4 rounded-full bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-semibold disabled:opacity-50"
+            className="lp-btn"
             data-testid="share"
             onClick={async (e) => {
               if (!(await mayPostAsUser(e))) return;
@@ -355,7 +375,7 @@ function EndCard({
         {v.you.streak && v.you.streak.count > 0 && !v.final && (
           <button
             disabled={flairBusy}
-            className="h-10 px-4 rounded-full border border-current disabled:opacity-50"
+            className="lp-ghost"
             data-testid="flair"
             title={flair ? '' : 'Only if you have no flair here yet'}
             onClick={async () => {
@@ -386,7 +406,7 @@ function EndCard({
         )}
         {onYesterday && (
           <button
-            className="h-10 px-4 rounded-full border border-current"
+            className="lp-ghost"
             onClick={onYesterday}
             data-testid="yesterday"
           >
@@ -451,7 +471,7 @@ function NoteBox({
   if (note)
     return (
       <button
-        className="text-sm underline self-start"
+        className="text-[15px] underline self-start"
         onClick={() => openLink(note)}
         data-testid="read-note"
       >
@@ -467,7 +487,7 @@ function NoteBox({
       onSubmit={(e) => e.preventDefault()}
     >
       <input
-        className="flex-1 min-w-0 h-10 px-3 rounded-full border border-current bg-transparent text-sm"
+        className="lp-input flex-1 min-w-0"
         maxLength={140}
         placeholder="Leave a note on the lock you opened"
         value={text}
@@ -477,7 +497,7 @@ function NoteBox({
       <button
         type="button"
         disabled={sending || !text.trim()}
-        className="h-10 px-4 rounded-full bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-semibold disabled:opacity-50"
+        className="lp-btn"
         data-testid="post-note"
         onClick={async (e) => {
           if (!(await mayPostAsUser(e))) return;
@@ -525,19 +545,20 @@ function LockPanel({
 
       {!playing && (lock.status === 'open' || (final && lock.code)) ? (
         <p
-          className="text-sm flex items-center gap-2 flex-wrap"
+          className="text-[15px] flex items-center gap-2 flex-wrap"
           data-testid="opened"
         >
           {lock.status === 'open' ? (
             <>
-              Opened by <b>{lock.opener}</b> with
+              Opened by <Avatar url={lock.openerAvatar} />
+              <b>{lock.opener}</b> with
             </>
           ) : (
             <>Never opened. The code was</>
           )}
           <Code code={lock.code ?? []} size={20} />
           {lock.crew && lock.crew.length > 1 && (
-            <span className="opacity-80">
+            <span className="lp-muted">
               Crew:{' '}
               {lock.crew
                 .filter((m) => m.bits > 0)
@@ -555,7 +576,7 @@ function LockPanel({
       <Wall lock={shown} me={me} />
       {replayable && lock.wall.length > 0 && (
         <button
-          className="h-10 px-4 rounded-full border border-current self-start"
+          className="lp-ghost self-start"
           onClick={playing ? stop : start}
           data-testid="replay"
         >
@@ -566,17 +587,86 @@ function LockPanel({
   );
 }
 
+// ?record=1 slows the opening down for screen recordings.
+const slow = params.get('record') === '1' ? 1.5 : 1;
+
+function SoundToggle() {
+  const [off, setOff] = useState(isMuted());
+  useEffect(() => {
+    const stop = onMuted(setOff);
+    return () => {
+      stop();
+    };
+  }, []);
+  return (
+    <button
+      className="lp-sound"
+      onClick={() => setMuted(!off)}
+      aria-label={off ? 'Sound off' : 'Sound on'}
+      aria-pressed={!off}
+      data-testid="sound"
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+        {off ? (
+          <path
+            d="M16 9l5 6M21 9l-5 6"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        ) : (
+          <path
+            d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"
+            stroke="currentColor"
+            strokeWidth="2"
+            fill="none"
+            strokeLinecap="round"
+          />
+        )}
+      </svg>
+    </button>
+  );
+}
+
 export const App = () => {
   const { load, guess } = useVault(
     yesterdayMode ? '/api/yesterday' : '/api/state'
   );
   const [picked, setPicked] = useState<number | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
+  const [opening, setOpening] = useState<{
+    lock: number;
+    code: CodeT;
+    name: string | null;
+    avatar?: string | undefined;
+  } | null>(
+    null
+  );
+  // After the opening, the next lock slides in.
+  const [slideIn, setSlideIn] = useState(false);
+  useEffect(() => {
+    if (!opening) return;
+    let t2: ReturnType<typeof setTimeout> | undefined;
+    const t = setTimeout(() => {
+      setOpening(null);
+      setSlideIn(true);
+      t2 = setTimeout(() => setSlideIn(false), 900);
+    }, 2200 * slow);
+    return () => {
+      clearTimeout(t);
+      if (t2) clearTimeout(t2);
+    };
+  }, [opening]);
 
   if (load.kind !== 'ready') {
     return (
-      <main className="h-full grid place-items-center p-6 bg-stone-50 text-stone-900 dark:bg-stone-900 dark:text-stone-100">
-        <p data-testid="status">
+      <main className="lp-page h-full grid place-items-center p-6">
+        <p
+          className="lp-status-screen"
+          data-kind={load.kind}
+          data-testid="status"
+        >
           {load.kind === 'loading' ? 'Opening the vault…' : load.message}
         </p>
       </main>
@@ -595,6 +685,13 @@ export const App = () => {
     const res: GuessResponse = await guess(lock.index, code);
     if (res.status === 'accepted') {
       if (res.opened) {
+        lockOpens();
+        setOpening({
+          lock: lock.index,
+          code,
+          name: res.view.locks[lock.index]?.opener ?? v.you.name,
+          avatar: res.view.locks[lock.index]?.openerAvatar,
+        });
         const crew =
           res.view.locks[lock.index]!.crew?.filter(
             (m) => m.user !== v.you.name && m.bits > 0
@@ -605,21 +702,24 @@ export const App = () => {
         });
         setPicked(null);
       } else {
+        feedbackTicks(res.fb.exact, res.fb.near);
         setBanner({
           tone: 'good',
           text: `${feedbackWords(res.fb)[0]!.toUpperCase()}${feedbackWords(res.fb).slice(1)}. ${res.before} → ${res.left} codes left.`,
         });
       }
     } else if (res.status === 'stale') {
+      nope();
       const prev = res.view.locks[lock.index];
       setBanner({
         tone: 'warn',
         text: `${prev?.opener ?? 'Someone'} opened lock ${lock.index + 1} just before you. Your guess wasn't counted; lock ${res.view.current + 1} is live.`,
       });
       setPicked(null);
-    } else if (res.status === 'out')
+    } else if (res.status === 'out') {
+      nope();
       setBanner({ tone: 'warn', text: 'That was your last guess for today.' });
-    else if (res.status === 'closed')
+    } else if (res.status === 'closed')
       setBanner({ tone: 'warn', text: 'This vault closed at midnight UTC.' });
     else if (res.status === 'signin')
       setBanner({
@@ -635,23 +735,30 @@ export const App = () => {
   };
 
   return (
-    <main className="h-full flex flex-col gap-3 p-3 max-w-xl mx-auto bg-stone-50 text-stone-900 dark:bg-stone-900 dark:text-stone-100">
-      <header className="flex items-baseline justify-between">
-        <h1 className="text-xl font-bold">
+    <main
+      className="lp-page lp-game h-full flex flex-col gap-3 p-3 max-w-xl mx-auto"
+      data-next={slideIn}
+    >
+      <div className="flex flex-col gap-2">
+      <header className="flex items-baseline justify-between gap-2">
+        <h1 className="lp-title">
           Last Pin{' '}
-          <span className="font-normal opacity-70 text-base">
+          <span className="lp-muted font-[family-name:var(--font-body)] font-normal tracking-normal text-[15px]">
             {prettyDay(v.day)}
             {yesterdayMode ? ' (yesterday)' : ''}
           </span>
         </h1>
-        <span className="text-xs opacity-70">
-          {v.players} {v.players === 1 ? 'player' : 'players'}
-          {!v.final && ` · new vault in ${untilTomorrow(v.endsAt)}`}
+        <span className="flex items-center gap-2">
+          <span className="lp-muted lp-small text-right">
+            {v.players} {v.players === 1 ? 'player' : 'players'}
+            {!v.final && ` · new vault in ${untilTomorrow(v.endsAt)}`}
+          </span>
+          <SoundToggle />
         </span>
       </header>
 
       <nav
-        className="flex gap-2 text-sm overflow-x-auto pb-1"
+        className="flex gap-1.5 overflow-x-auto pb-1"
         aria-label="locks"
       >
         {v.locks.map((l) => (
@@ -664,37 +771,61 @@ export const App = () => {
                   : l.index
               )
             }
-            className={
-              'px-3 py-1 rounded-full border shrink-0 whitespace-nowrap ' +
-              (l.index === shownIndex ? 'ring-2 ring-amber-500 ' : '') +
-              (l.status === 'open'
-                ? 'bg-emerald-600 border-emerald-600 text-white'
-                : l.status === 'current'
-                  ? 'border-current font-semibold'
-                  : 'border-current opacity-50')
-            }
+            className="lp-chip"
+            data-status={l.status}
+            data-picked={l.index === shownIndex}
             data-testid={`lock-${l.index}`}
           >
             {l.status === 'open' ? '✓ ' : ''}Lock {l.index + 1}
           </button>
         ))}
       </nav>
+      </div>
+
+      {opening && (
+        <div
+          className="lp-opening"
+          data-testid="opening"
+          aria-hidden="true"
+          style={{ ['--slow' as string]: slow }}
+        >
+          <div className="lp-opening-inner">
+            <span className="lp-opening-pins">
+              {opening.code.map((p, i) => (
+                <span key={i} style={{ ['--i' as string]: i }}>
+                  <Pin s={p} size={44} />
+                </span>
+              ))}
+            </span>
+            <p className="lp-opening-zero">
+              <span className="lp-count" data-ghost="8">
+                0
+              </span>{' '}
+              codes left
+            </p>
+            <p className="lp-opening-big">Lock {opening.lock + 1} is open</p>
+            <p className="lp-opening-small">You set the last pin.</p>
+            {opening.name && (
+              <p className="lp-opening-who">
+                <Avatar url={opening.avatar} size={28} />
+                {opening.name}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {banner && (
         <p
-          className={
-            'text-sm rounded-lg px-3 py-2 ' +
-            (banner.tone === 'open'
-              ? 'bg-emerald-600 text-white font-semibold'
-              : banner.tone === 'warn'
-                ? 'bg-amber-100 dark:bg-amber-900/50'
-                : 'bg-stone-200 dark:bg-stone-800')
-          }
+          className="lp-banner"
+          data-tone={banner.tone}
           data-testid="banner"
         >
           {banner.text}
         </p>
       )}
+
+      {!yesterdayMode && <HowTo />}
 
       <LockPanel
         key={`panel-${lock.index}`}
@@ -723,7 +854,7 @@ export const App = () => {
         />
       ) : yesterdayMode ? (
         <button
-          className="h-10 px-4 rounded-full border border-current self-start"
+          className="lp-ghost self-start"
           onClick={() =>
             location.assign(
               location.pathname +

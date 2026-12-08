@@ -1,0 +1,321 @@
+/* Last Pin's look, built on Busy Bar's system (design/refs/busy-bar/system.md):
+   a white desk device with an LED pixel screen. The codes-left counter is the
+   screen, the pins are its keys, the action colour is Busy's orange. */
+
+:root {
+  --paper: #f5f5f7;
+  --sheet: #ffffff;
+  --sheet-2: #fafafc;
+  --ink: #000000;
+  --ink-2: #1d1d22;
+  --ink-3: #66666f; /* Busy's #7e7e88, darkened to 4.5:1 on the page */
+  --rule: #e4e4ea;
+  --rule-strong: #b5b5ca;
+  --act: #ea5212; /* Busy's --primary */
+  --act-fill: #d4460c; /* the button fill, darkened so white 16 px labels pass 4.5:1 */
+  --tag-red: #e21d0c;
+  --screen: #0b0707;
+  --led-hi: #ffb22e;
+  --led: #ff6b19;
+  --font-body: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --font-num: 'JetBrains Mono', ui-monospace, monospace;
+  --font-led: 'Doto Variable', 'JetBrains Mono', monospace;
+  --r-card: 24px;
+  --r-panel: 16px;
+  --r-screen: 12px;
+  --r-key: 10px;
+  --r-btn: 6px;
+  --shadow-card: 0 7px 32px rgba(0, 0, 0, 0.08);
+  --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 -1px 0 rgba(90, 25, 5, 0.4);
+  --shadow-key: 0 2px 0 #c9c9d3, 0 3px 8px rgba(0, 0, 0, 0.08);
+  --slow: 1;
+}
+
+/* ---------- page and type ---------- */
+.lp-page {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+.lp-title { font-weight: 700; letter-spacing: -0.01em; font-size: 18px; line-height: 1; }
+.lp-muted { color: var(--ink-3); }
+.lp-small { font-size: 13px; }
+
+/* ---------- lock chips: Busy's status tags ---------- */
+.lp-chip {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 5px 9px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink);
+  background: var(--sheet);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.lp-chip[data-status='open'] { background: #111; border-color: #111; color: #fff; }
+.lp-chip[data-status='current'] { background: var(--tag-red); border-color: var(--tag-red); color: #fff; font-weight: 700; }
+.lp-chip[data-status='sealed'] { color: var(--ink-3); border-style: dashed; background: transparent; }
+.lp-chip[data-picked='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* ---------- the LED screen (the counter) ---------- */
+.lp-meter {
+  position: relative;
+  background: var(--screen);
+  border-radius: var(--r-screen);
+  padding: 10px 14px 12px;
+  box-shadow: inset 0 0 0 3px #1c1515, inset 0 6px 14px rgba(0, 0, 0, 0.6), 0 1px 0 #fff;
+  color: #f5f5f7;
+}
+.lp-meter::after {
+  /* the screen's pixel grid */
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 9px;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1.4px);
+  background-size: 4px 4px;
+}
+.lp-count {
+  position: relative;
+  font-family: var(--font-led);
+  font-weight: 900;
+  line-height: 0.85;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(#fff9df, #ffe46b 35%, var(--led-hi) 65%, var(--led));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 6px rgba(255, 107, 25, 0.45));
+}
+.lp-count::before {
+  /* unlit pixels behind the digits, as on a real LED panel */
+  content: attr(data-ghost);
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  background: none;
+  color: rgba(255, 107, 25, 0.1);
+  -webkit-text-fill-color: rgba(255, 107, 25, 0.1);
+}
+.lp-meter[data-hot='true'] .lp-count { animation: lp-hot calc(1.4s * var(--slow)) ease-in-out infinite; }
+@keyframes lp-hot {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(255, 107, 25, 0.45)); }
+  50% { filter: drop-shadow(0 0 14px rgba(255, 107, 25, 0.95)); }
+}
+.lp-card .lp-count { font-size: 64px; }
+.lp-game .lp-count { font-size: 80px; }
+.lp-count-label { color: #f5f5f7; }
+.lp-count-label .lp-muted { color: #a9a9b4; font-family: var(--font-num); font-size: 13px; }
+.lp-bar {
+  /* a segmented LED bar */
+  height: 6px;
+  background: repeating-linear-gradient(90deg, #2a2424 0 6px, transparent 6px 8px);
+}
+.lp-bar > i {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--act) 0 6px, transparent 6px 8px);
+  box-shadow: 0 0 6px rgba(234, 82, 18, 0.5);
+  transition: width 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* ---------- the wall: a white panel ---------- */
+.lp-window {
+  background: var(--sheet);
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-card);
+  padding: 6px 8px;
+}
+.lp-game .lp-window { border-radius: var(--r-card); padding: 8px 10px; }
+.lp-row { border-radius: var(--r-btn); padding: 3px 4px; }
+.lp-row + .lp-row { box-shadow: 0 -1px 0 var(--rule); }
+.lp-row[data-me='true'] { background: #fff1e8; box-shadow: inset 3px 0 0 var(--act); }
+.lp-name { color: var(--ink-2); }
+.lp-left { font-family: var(--font-num); font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.lp-key-legend { color: var(--ink-3); font-size: 13px; }
+
+/* ---------- buttons and fields ---------- */
+.lp-btn {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-size: 16px;
+  background: var(--act-fill);
+  color: #fff;
+  border-radius: var(--r-btn);
+  box-shadow: var(--shadow-btn);
+  min-height: 44px;
+  padding: 0 20px;
+  flex-shrink: 0;
+  transition: transform 0.1s, box-shadow 0.1s, background-color 0.2s;
+}
+.lp-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+.lp-btn:disabled { background: #d9d9e0; color: #5c5c66; box-shadow: none; }
+.lp-ghost {
+  font-size: 15px;
+  font-weight: 500;
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-btn);
+  min-height: 40px;
+  padding: 0 14px;
+}
+.lp-ghost:disabled { opacity: 0.5; }
+.lp-input {
+  font-size: 16px;
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid #8e8ea0;
+  border-radius: var(--r-btn);
+  min-height: 40px;
+  padding: 0 12px;
+}
+.lp-sound {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--ink);
+  border-radius: var(--r-btn);
+  border: 1px solid var(--rule-strong);
+  background: var(--sheet);
+}
+.lp-sound[aria-pressed='true'] { color: var(--act); }
+
+/* ---------- banners ---------- */
+.lp-banner { border-radius: var(--r-key); padding: 9px 12px; font-size: 15px; }
+.lp-banner[data-tone='good'] { background: var(--sheet); box-shadow: var(--shadow-card); }
+.lp-banner[data-tone='warn'] { background: #fff1e8; color: #3a1400; box-shadow: inset 3px 0 0 var(--act); }
+.lp-banner[data-tone='open'] { background: var(--screen); color: var(--led-hi); font-weight: 600; }
+
+/* ---------- the composer: a control panel with sockets and keys ---------- */
+.lp-composer {
+  background: var(--sheet);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+  padding: 12px;
+}
+.lp-slot {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: #ececf0;
+  border-radius: var(--r-key);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.14), inset 0 0 0 1px #d6d6df;
+}
+.lp-slot[data-active='true'] { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.14), 0 0 0 2px var(--act); }
+.lp-slot > svg, .lp-slot > span { animation: lp-seat 0.18s ease-out; }
+@keyframes lp-seat { from { transform: translateY(-6px) scale(1.1); } to { transform: none; } }
+.lp-sym {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(#ffffff, #f1f1f4);
+  border: 1px solid #d6d6df;
+  border-radius: var(--r-key);
+  box-shadow: var(--shadow-key);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.lp-sym:active { transform: translateY(2px); box-shadow: 0 0 0 #c9c9d3; }
+
+/* ---------- end card, how-to, avatars ---------- */
+.lp-end, .lp-howto {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--sheet);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+  padding: 14px;
+}
+.lp-end .lp-title { font-size: 20px; }
+.lp-grid { font-family: var(--font-num); font-size: 14px; line-height: 1.15; background: var(--sheet-2); border-radius: var(--r-key); padding: 8px 10px; align-self: flex-start; }
+.lp-howto-title { font-weight: 700; letter-spacing: -0.01em; font-size: 20px; line-height: 1.1; }
+.lp-howto ul { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; list-style: disc; font-size: 15px; }
+.lp-avatar { display: inline-block; vertical-align: middle; border-radius: 99px; object-fit: cover; background: var(--sheet-2); margin-right: 4px; }
+
+/* ---------- loading and error: the screen with a message on it ---------- */
+.lp-status-screen {
+  background: var(--screen);
+  border-radius: var(--r-screen);
+  padding: 14px 18px;
+  box-shadow: inset 0 0 0 3px #1c1515, var(--shadow-card);
+  color: #f5f5f7;
+  max-width: 320px;
+  text-align: center;
+}
+.lp-status-screen[data-kind='loading'] {
+  font-family: var(--font-led);
+  font-weight: 800;
+  font-size: 20px;
+  color: var(--led-hi);
+  text-shadow: 0 0 8px rgba(255, 107, 25, 0.5);
+  animation: lp-blink calc(1.2s * var(--slow)) steps(2) infinite;
+}
+@keyframes lp-blink { 50% { opacity: 0.75; } }
+
+/* ---------- the opening: the hero beat ---------- */
+.lp-opening {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background: rgba(245, 245, 247, 0.72);
+  animation: lp-open-fade calc(2.2s * var(--slow)) ease forwards;
+}
+.lp-opening-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 26px 30px;
+  text-align: center;
+  background: var(--screen);
+  color: #f5f5f7;
+  border-radius: var(--r-card);
+  box-shadow: 0 7px 32px rgba(0, 0, 0, 0.3), inset 0 0 0 3px #1c1515;
+  animation: lp-open-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.lp-opening-pins { display: flex; gap: 8px; padding: 10px 14px; background: #fff; border-radius: var(--r-key); }
+.lp-opening-pins > span { animation: lp-pin-drop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both; animation-delay: calc((0.15s + var(--i) * 0.12s) * var(--slow)); }
+.lp-opening-zero { display: flex; align-items: baseline; gap: 8px; font-size: 15px; color: #a9a9b4; }
+.lp-opening-zero .lp-count { font-size: 44px; }
+.lp-opening-big { font-family: var(--font-led); font-weight: 900; font-size: 30px; line-height: 1; color: var(--led-hi); text-shadow: 0 0 10px rgba(255, 107, 25, 0.6); }
+.lp-opening-small { font-size: 17px; }
+.lp-opening-who { display: flex; align-items: center; gap: 2px; font-weight: 700; font-size: 17px; animation: lp-rise 0.5s ease both; animation-delay: calc(0.7s * var(--slow)); }
+@keyframes lp-open-pop { from { transform: scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lp-open-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes lp-pin-drop { from { transform: translateY(-36px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lp-rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+.lp-game[data-next='true'] .lp-meter,
+.lp-game[data-next='true'] .lp-window { animation: lp-slide-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes lp-slide-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-opening, .lp-opening-inner, .lp-opening-pins > span, .lp-opening-who,
+  .lp-meter[data-hot='true'] .lp-count, .lp-status-screen, .lp-slot > svg, .lp-slot > span,
+  .lp-game[data-next='true'] .lp-meter, .lp-game[data-next='true'] .lp-window { animation: none; }
+}
+.lp-card .lp-count.lp-count-words { font-size: 28px; line-height: 1; }
+
+/* fixes after the all-states review */
+.lp-game { height: auto; min-height: 100%; }
+.lp-game .lp-window { min-height: 132px; }
+.lp-game .lp-count[data-ghost='8888'] { font-size: 64px; }
+.lp-game .lp-count[data-ghost='88888'] { font-size: 52px; }
+.lp-card .lp-count[data-ghost='8888'] { font-size: 52px; }
+.lp-card .lp-count[data-ghost='88888'] { font-size: 44px; }
+.lp-grid { font-size: 13px; line-height: 1.05; }

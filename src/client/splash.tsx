@@ -1,6 +1,8 @@
 // The inline feed card: tap-only, readable at 320 px tall. Shows the live lock
 // without opening the post: codes left, the newest guesses, who opened what.
 import './index.css';
+import './design/runtime';
+import { Avatar } from './design/ui';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -15,9 +17,13 @@ export const Splash = () => {
 
   if (load.kind !== 'ready') {
     return (
-      <main className="h-full flex flex-col items-center justify-center gap-3 p-4 bg-stone-50 text-stone-900 dark:bg-stone-900 dark:text-stone-100">
-        <h1 className="text-xl font-bold">Last Pin</h1>
-        <p className="text-sm opacity-70" data-testid="card-status">
+      <main className="lp-page h-full flex flex-col items-center justify-center gap-3 p-4">
+        <h1 className="lp-title">Last Pin</h1>
+        <p
+          className="lp-status-screen"
+          data-kind={load.kind}
+          data-testid="card-status"
+        >
           {load.kind === 'loading' ? 'Opening the vault…' : load.message}
         </p>
       </main>
@@ -39,33 +45,28 @@ export const Splash = () => {
 
   return (
     <main
-      className="h-full flex flex-col gap-2 p-3 bg-stone-50 text-stone-900 dark:bg-stone-900 dark:text-stone-100 overflow-hidden"
+      className="lp-page lp-card h-full flex flex-col gap-2 p-3 overflow-hidden"
       data-testid="card"
     >
-      <header className="flex items-baseline justify-between">
-        <h1 className="text-lg font-bold">Last Pin</h1>
-        <span className="text-xs opacity-70">
+      <div className="flex flex-col gap-2">
+      <header className="flex items-baseline justify-between gap-2">
+        <h1 className="lp-title">Last Pin</h1>
+        <span className="lp-muted lp-small truncate">
           {prettyDay(v.day)} ·{' '}
           {v.final ? 'closed' : `new vault in ${untilTomorrow(v.endsAt)}`}
         </span>
       </header>
 
       <div
-        className="flex items-center gap-2 text-xs"
+        className="flex items-center gap-1.5"
         aria-label="today's locks"
       >
-        <span className="opacity-70">Today's vault:</span>
+        <span className="lp-muted lp-small">Today's vault:</span>
         {chips(v.locks).map((l) => (
           <span
             key={l.index}
-            className={
-              'px-2 py-0.5 rounded-full border ' +
-              (l.status === 'open'
-                ? 'bg-emerald-600 border-emerald-600 text-white'
-                : l.status === 'current'
-                  ? 'border-current font-semibold'
-                  : 'border-current opacity-40')
-            }
+            className="lp-chip"
+            data-status={l.status}
           >
             {l.status === 'open' ? '✓ ' : ''}
             {l.label}
@@ -73,10 +74,14 @@ export const Splash = () => {
         ))}
       </div>
 
-      <section className="flex items-end gap-3">
+      </div>
+      <section
+        className="lp-meter flex items-end gap-3"
+        data-hot={!allOpen && lock.codesLeft <= 3}
+      >
         {allOpen ? (
           <p
-            className="text-2xl font-bold leading-tight"
+            className="lp-count lp-count-words"
             data-testid="card-counter"
           >
             Every lock opened
@@ -84,18 +89,19 @@ export const Splash = () => {
         ) : (
           <>
             <p
-              className="text-5xl font-extrabold tabular-nums leading-none"
+              className="lp-count"
+              data-ghost={'8'.repeat(String(lock.codesLeft).length)}
               data-testid="card-counter"
             >
               {lock.codesLeft}
             </p>
-            <p className="text-sm leading-tight pb-1">
+            <p className="lp-count-label text-[15px] leading-tight pb-0.5">
               {lock.codesLeft === 1
                 ? 'code left on'
                 : 'codes still possible on'}{' '}
               lock {lock.index + 1}
               <br />
-              <span className="opacity-70">
+              <span className="lp-muted">
                 of {lock.size.toLocaleString('en-US')}, after {lock.wallCount}{' '}
                 {lock.wallCount === 1 ? 'guess' : 'guesses'} by {v.players}{' '}
                 {v.players === 1 ? 'player' : 'players'}
@@ -106,32 +112,44 @@ export const Splash = () => {
       </section>
 
       <ol
-        className="flex flex-col gap-1 text-sm min-h-0"
+        className="lp-window flex flex-col gap-1 min-h-0"
         data-testid="card-wall"
       >
         {recent.length === 0 && !allOpen && (
-          <li className="opacity-70">
+          <li className="lp-muted px-1">
             No guesses yet. The first one cuts the most.
           </li>
         )}
         {recent.map((e, i) => (
-          <li key={i} className="flex items-center gap-2">
-            <Code code={e.guess} size={16} />
+          <li key={i} className="lp-row flex items-center gap-2">
+            <Code code={e.guess} size={18} />
             <Pegs fb={e.fb} pins={lock.spec.pins} />
-            <span className="truncate opacity-70 flex-1">{e.user}</span>
-            <span className="tabular-nums text-xs opacity-70">→ {e.left}</span>
+            <span className="flex-1 min-w-0 flex">
+              <span
+                className="lp-name truncate"
+              >
+                {e.user}
+              </span>
+            </span>
+            <span className="lp-left">→ {e.left}</span>
           </li>
         ))}
       </ol>
 
       <footer className="mt-auto flex items-center justify-between gap-2">
-        <span className="text-xs opacity-80 truncate">
-          {lastOpened
-            ? `Lock ${lastOpened.index + 1} opened by ${lastOpened.opener}`
-            : 'Nobody has opened a lock yet'}
+        <span className="lp-muted lp-small truncate">
+          {lastOpened ? (
+            <>
+              Lock {lastOpened.index + 1} opened by{' '}
+              <Avatar url={lastOpened.openerAvatar} size={18} />
+              {lastOpened.opener}
+            </>
+          ) : (
+            'Nobody has opened a lock yet'
+          )}
         </span>
         <button
-          className="shrink-0 h-10 px-5 rounded-full bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 font-semibold"
+          className="lp-btn"
           onClick={(e) => expand(e, 'game')}
           data-testid="card-cta"
         >
